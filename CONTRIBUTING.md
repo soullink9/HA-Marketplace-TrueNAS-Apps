@@ -5,8 +5,9 @@ to check a change, and how to release one.
 
 ## Ground rules
 
-- **Stay slim.** The integration deliberately exposes only Docker apps, their status and updates, controls, pool
-  usage and the TrueNAS system update. Please open an issue before adding a new kind of entity.
+- **Stay slim.** The integration deliberately exposes only Docker apps (their status, usage, logs on request and
+  updates), controls, pool usage, the system's CPU, memory and network, and the TrueNAS system update. Please open an
+  issue before adding a new kind of entity.
 - **No dependencies.** `manifest.json` has no `requirements`. The websocket client is the `aiohttp` that ships
   with Home Assistant, and the API is plain JSON-RPC.
 - **No JavaScript, no custom cards.** Dashboards use Home Assistant's built-in cards (see `examples/`).
@@ -21,20 +22,22 @@ to check a change, and how to release one.
 | File | What it does |
 |---|---|
 | `const.py` | The domain, the platform list and every timing number. |
-| `api.py` | The websocket connection: connect, log in, `call(method, params)`. |
+| `api.py` | The websocket connection: connect, log in, `call(method, params)`, and `call.events()` for event sources. |
 | `coordinator.py` | Polls TrueNAS once a minute and runs start/stop/restart/upgrade jobs in the background. |
 | `entity.py` | Base classes (`AppEntity`, `SystemEntity`) and `add_per_item`, which adds entities for new apps and pools. |
 | `sensor.py`, `switch.py`, `button.py`, `update.py` | One entity platform each. |
+| `services.py`, `services.yaml` | The `get_logs` action, which returns an app's logs as response data. |
 | `config_flow.py` | Setup, reconfigure and re-authentication share one form. |
 | `__init__.py` | Entry setup/unload and deleting an app's device. |
-| `translations/en.json` | Text for the setup form. |
+| `translations/en.json` | Text for the setup form and the action. |
 | `brand/` | The integration's icon (used by Home Assistant 2026.3 and newer, no brands repository needed). |
 
 **Adding a button:** add a line to `BUTTONS` in `button.py` (name, device class, the `app.*` methods to run).
 
 **Asking TrueNAS for something new:** add the call to `_async_update_data` in `coordinator.py` (use `optional()` if a
 limited API key might not be allowed), add its result to the returned dict, and document the key in the class
-docstring.
+docstring. Something TrueNAS only offers as an event source (live figures, logs) is read with `call.events()`, which
+subscribes, collects and unsubscribes on the same short connection (see `first_event()` in `coordinator.py`).
 
 ## Checking a change
 

@@ -34,6 +34,7 @@ coordinator_mod = importlib.import_module(f"{PKG}.coordinator")
 platforms = [importlib.import_module(f"{PKG}.{n}") for n in ("sensor", "switch", "button", "update")]
 config_flow = importlib.import_module(f"{PKG}.config_flow")
 api = importlib.import_module(f"{PKG}.api")
+services = importlib.import_module(f"{PKG}.services")
 
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 POLLS_PER_DAY = 1440  # one poll a minute
@@ -138,6 +139,8 @@ async def test_healthy_long_run():
     assert not coord.failed and not coord.unexpected, (dict(coord.failed), dict(coord.unexpected))
     assert not errors, dict(errors)
     assert srv.open == 0 and srv.max_open == 1, (srv.open, srv.max_open)
+    assert srv.subscriptions == 0, "a usage subscription was left open"
+    assert srv.counts["core.subscribe"] == srv.counts["core.unsubscribe"] == 2 * srv.counts["login_ok"]
     assert len(coord.listeners) == listeners_at_start, "listeners piled up"
     assert len(asyncio.all_tasks()) == 1, "background tasks leaked"
     assert srv.counts["login_ok"] >= POLLS_PER_DAY * DAYS  # one short connection per poll
@@ -154,10 +157,18 @@ async def test_entities_and_values():
     names = collections.Counter(type(e).__name__ for e in ents)
     assert names == {
         "AppStatus": 3,
+        "AppCpu": 3,
+        "AppMemory": 3,
+        "AppNetwork": 6,
         "AppSwitch": 3,
         "AppButton": 6,
         "AppUpdate": 3,
         "PoolUsage": 1,
+        "SystemCpu": 1,
+        "SystemMemoryUsage": 1,
+        "SystemMemoryUsed": 1,
+        "ZfsCache": 1,
+        "InterfaceRate": 4,
         "SystemUpdate": 1,
     }, names
     assert len({e._attr_unique_id for e in ents}) == len(ents)
@@ -181,6 +192,116 @@ async def test_entities_and_values():
         "edition": "Community",
         "version_name": "Goldeye",
     }
+
+
+def by_name(entities, cls, name):
+    """Find a TrueNAS-device sensor by class and display name."""
+    return next(e for e in entities if type(e).__name__ == cls and e._attr_name == name)
+
+
+async def test_usage_sensors():
+    """CPU, memory and network per app and for the whole system, from one sample of each event source per poll."""
+    srv = reset()
+    srv.apps["plex"]["state"] = "STOPPED"
+    _, _, coord, ents = await setup(srv)
+    errors = collections.Counter()
+    await poll(coord, ents, errors)
+    assert entity(ents, "AppCpu", "sonarr").native_value == 12.5
+    assert entity(ents, "AppMemory", "sonarr").native_value == 256 * 2**20
+    assert entity(ents, "AppNetwork", "sonarr", "Network received").native_value == 2148  # summed over networks
+    assert entity(ents, "AppNetwork", "sonarr", "Network sent").native_value == 1074
+    # a stopped app uses nothing (TrueNAS reports zeros), and is still available
+    assert entity(ents, "AppCpu", "plex").native_value == 0 and entity(ents, "AppCpu", "plex").available
+    assert entity(ents, "AppNetwork", "plex", "Network received").native_value == 0
+    assert by_name(ents, "SystemCpu", "CPU usage").native_value == 23.4
+    assert by_name(ents, "SystemMemoryUsage", "Memory usage").native_value == 25.0
+    assert by_name(ents, "SystemMemoryUsed", "Memory used").native_value == 8 * 2**30
+    assert by_name(ents, "ZfsCache", "ZFS cache").native_value == 12 * 2**30
+    assert by_name(ents, "InterfaceRate", "enp1s0 received").native_value == 5000.0
+    assert by_name(ents, "InterfaceRate", "enp1s0 sent").native_value == 2500.0
+    assert by_name(ents, "InterfaceRate", "enp2s0 sent").native_value == 0
+    assert len({e._attr_unique_id for e in ents}) == len(ents)
+    # a new app gets its usage sensors after the next poll
+    srv.apps["lidarr"] = new_app("lidarr")
+    await poll(coord, ents, errors, 2)
+    assert entity(ents, "AppMemory", "lidarr").native_value == 256 * 2**20
+    assert srv.subscriptions == 0 and not errors and not coord.unexpected
+
+
+async def test_usage_samples_that_fail():
+    """No sample, a failing event source, nonsense or a refused subscription: only the usage sensors go unavailable."""
+    usage = ("AppCpu", "AppMemory", "AppNetwork", "SystemCpu", "SystemMemoryUsage", "SystemMemoryUsed", "ZfsCache")
+    for mode in ("silent", "error", "garbage", "denied"):
+        srv = reset(15)
+        _, _, coord, ents = await setup(srv)
+        errors = collections.Counter()
+        if mode == "denied":
+            srv.deny = {"core.subscribe"}
+        else:
+            srv.stats_mode = mode
+        before = clock.now
+        await poll(coord, ents, errors, 3)
+        assert coord.last_update_success and not coord.unexpected and not errors, (mode, dict(coord.unexpected))
+        assert entity(ents, "AppStatus", "plex").available, mode
+        stale = [type(e).__name__ for e in ents if type(e).__name__ in usage and e.available]
+        assert not stale, (mode, stale)
+        interfaces = [e for e in ents if type(e).__name__ == "InterfaceRate"]
+        assert all(not e.available for e in interfaces), mode
+        assert srv.subscriptions == 0 and srv.open == 0, mode
+        # a silent source costs each poll at most STATS_TIMEOUT per sample, well inside the poll's limit
+        assert clock.now - before <= 3 * (60 + 2 * 20), (mode, clock.now - before)
+        srv.stats_mode, srv.deny = "ok", set()
+        await poll(coord, ents, errors)
+        assert entity(ents, "AppCpu", "plex").available and interfaces[0].available, mode
+
+
+async def test_get_logs_action():
+    """get_logs returns each container's last lines, cleans them, and refuses what it can't do with a clear error."""
+    from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+
+    srv = reset(16)
+    srv.logs[-1] = "\x1b[32mINFO\x1b[0m\tready\x07\n"
+    hass, entry, coord, ents = await setup(srv)
+    services.async_setup_services(hass)
+    services.async_setup_services(hass)  # a second TrueNAS entry doesn't register it twice
+    assert len(hass.services.registered) == 1
+    hass.config_entries.entries["E1"] = entry
+    hass.devices = {
+        "plex": DeviceEntry({("truenas_apps", "E1_plex")}, ["E1"]),
+        "truenas": DeviceEntry({("truenas_apps", "E1")}, ["E1"]),
+    }
+
+    async def get(**data):
+        return await hass.services.async_call(hass, "truenas_apps", "get_logs", data)
+
+    result = await get(device_id="plex", lines=5)
+    assert result["app"] == "plex" and [c["service"] for c in result["containers"]] == ["plex", "db"]
+    lines = result["containers"][0]["lines"]
+    assert len(lines) == 5 and lines[0]["message"] == "plex-main-id line 246", lines
+    assert lines[-1] == {"time": "2026-11-28 12:00:00+00:00", "message": "plex-main-id INFO   ready"}, lines[-1]
+    assert len((await get(device_id="plex"))["containers"][1]["lines"]) == 100  # the default
+    assert len((await get(device_id="plex", lines=1000))["containers"][0]["lines"]) == 250  # all there is
+    only_db = await get(device_id="plex", container="db", lines=2)
+    assert [c["id"] for c in only_db["containers"]] == ["plex-db-id"]
+
+    async def refused(error, **data):
+        try:
+            await get(**data)
+        except error as ex:
+            return str(ex)
+        raise AssertionError(f"{data} was not refused")
+
+    assert "between 1 and 1000" in await refused(ServiceValidationError, device_id="plex", lines=0)
+    assert "TrueNAS app" in await refused(ServiceValidationError, device_id="truenas")
+    assert "TrueNAS app" in await refused(ServiceValidationError, device_id="nope")
+    assert "no container" in await refused(ServiceValidationError, device_id="plex", container="redis")
+    srv.apps["plex"]["state"] = "STOPPED"
+    assert "isn't running" in await refused(ServiceValidationError, device_id="plex")
+    srv.apps["plex"]["state"] = "CRASHED"  # TrueNAS keeps a crashed app's logs: that's when they matter most
+    assert (await get(device_id="plex", lines=1))["containers"][0]["lines"]
+    srv.up = False
+    assert "Couldn't get the logs of plex" in await refused(HomeAssistantError, device_id="plex")
+    assert srv.subscriptions == 0 and srv.open == 0
 
 
 async def test_system_update_never_installs():

@@ -8,3 +8,7 @@ class ConfigEntryAuthFailed(HomeAssistantError):
 
 class ConfigEntryNotReady(HomeAssistantError):
     pass
+
+
+class ServiceValidationError(HomeAssistantError):
+    pass

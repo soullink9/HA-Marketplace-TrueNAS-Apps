@@ -31,6 +31,8 @@ What the key needs to be allowed to do:
 | Start, stop, restart, recreate, upgrade | change apps |
 | TrueNAS system update entity | read the update status (optional) |
 | System information attributes | read system information (optional) |
+| App CPU, memory and network sensors, Get app logs | read apps (the same right the app entities need) |
+| TrueNAS CPU, memory, ZFS cache and interface sensors | read reporting data (optional; TrueNAS role `REPORTING_READ`) |
 
 The simplest choice is a key for an administrator account. A key with fewer rights should still work: the optional
 entities then show as unavailable, and a control the key isn't allowed to use fails with an error in the log. The

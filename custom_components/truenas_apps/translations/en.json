@@ -50,5 +50,25 @@
     "abort": {
       "already_configured": "This TrueNAS is already configured"
     }
+  },
+  "services": {
+    "get_logs": {
+      "name": "Get app logs",
+      "description": "Fetches the latest log lines of each container of a TrueNAS app and returns them as response data. Logs are only read when you run this action; they are never stored by Home Assistant.",
+      "fields": {
+        "device_id": {
+          "name": "App",
+          "description": "The device of the TrueNAS app to read logs from."
+        },
+        "lines": {
+          "name": "Lines",
+          "description": "How many of the latest lines to return per container (1 to 1000)."
+        },
+        "container": {
+          "name": "Container",
+          "description": "Only this container: its service name (as in the app's compose file) or its container ID. Leave empty for all of the app's containers."
+        }
+      }
+    }
   }
 }

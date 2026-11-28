@@ -10,7 +10,7 @@ Note: Built with the assistance of Claude.ai. I’m putting it here now so you d
 
 # TrueNAS Apps
 
-Your TrueNAS Docker apps in Home Assistant: see which are running, start, stop and restart them, and get app and system updates in the Updates list. Nothing else is exposed, by design.
+Your TrueNAS Docker apps in Home Assistant: see which are running and what they use, start, stop and restart them, read their logs, and get app and system updates in the Updates list.
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=soullink9&repository=HA-Marketplace-TrueNAS-Apps&category=integration)
 
@@ -18,9 +18,11 @@ Your TrueNAS Docker apps in Home Assistant: see which are running, start, stop a
 
 - one Home Assistant device per **app** (not per container), with the app's own icon on its update entity
 - a **status** sensor: running, stopped, crashed, deploying or stopping
+- **CPU**, **memory** and **network** (received and sent) sensors per app
+- a **Get app logs** action that returns an app's latest log lines, for scripts and automations (logs are never stored)
 - an **on/off switch**, plus **Restart** and **Force recreate** buttons
 - an **update** entity per app, shown in Settings → Updates, with an Install button that upgrades the app
-- a **TrueNAS** device with a **usage %** sensor for every storage pool
+- a **TrueNAS** device with a **usage %** sensor for every storage pool, plus **CPU**, **memory**, **ZFS cache** and per-interface **network** sensors for the system as a whole
 - a **TrueNAS system update** entity that tells you when an update exists. It cannot install it: updating the operating system should be done in TrueNAS, after a backup
 - apps you remove from TrueNAS can be deleted from Home Assistant's device page
 - setup, reconfigure and re-authentication are all in the UI: no YAML, no helpers, no custom cards, no dependencies
@@ -60,7 +62,7 @@ Bug reports and pull requests are welcome: [open an issue](https://github.com/so
 Code from other people in this project: none. No code was copied or adapted from other TrueNAS or Home Assistant projects.
 
 What it was built from:
-- The protocol (JSON-RPC 2.0 over a websocket, API-key login, and the `app.*`, `pool.query`, `update.status` and `core.get_jobs` calls) follows the official [TrueNAS API documentation](https://www.truenas.com/docs/scale/25.10/api/).
+- The protocol (JSON-RPC 2.0 over a websocket, API-key login, and the `app.*`, `pool.query`, `update.status` and `core.get_jobs` calls, and the `app.stats`, `reporting.realtime` and `app.container_log_follow` event sources) follows the official [TrueNAS API documentation](https://www.truenas.com/docs/scale/25.10/api/).
 - The integration structure (coordinator, config flow with reconfigure and re-authentication, update entities, the `brand` folder) follows the [Home Assistant developer documentation](https://developers.home-assistant.io/).
 - The icon is an original drawing made for this project. It is not the TrueNAS logo.
 

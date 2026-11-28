@@ -9,5 +9,18 @@ class DeviceInfo:  # a dataclass since 2026.11 (no longer a dict); unknown field
 
 
 class DeviceEntry:
-    def __init__(self, identifiers):
+    def __init__(self, identifiers, config_entries=()):
         self.identifiers = identifiers
+        self.config_entries = set(config_entries)
+
+
+class _Registry:
+    def __init__(self, hass):
+        self.hass = hass
+
+    def async_get(self, device_id):
+        return self.hass.devices.get(device_id)
+
+
+def async_get(hass):
+    return _Registry(hass)

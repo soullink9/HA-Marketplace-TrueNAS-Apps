@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.0 (2026-11-28)
+
+Usage sensors for every app and for TrueNAS itself, and app logs on request.
+
+- **Per app:** CPU usage (percent of the whole system, as TrueNAS's Apps page shows it), memory usage, and network
+  received and sent per second, all of the app's containers and networks added up. A stopped app reads 0.
+- **TrueNAS device:** CPU usage, memory usage (percent) and memory used, ZFS cache (ARC) size, and received and sent
+  per second for each network interface TrueNAS has configured.
+- **Get app logs** (`truenas_apps.get_logs`): an action that returns the latest log lines (1 to 1000, default 100)
+  of each of an app's containers, or of one container, as response data for scripts and automations. Logs are read
+  only when the action runs and are never stored or polled. Colour codes and control characters are removed and
+  lines are cut at 2,000 characters. TrueNAS only has logs of running, deploying or crashed apps.
+- TrueNAS only offers these figures as live streams, so each poll subscribes, takes one sample and unsubscribes on
+  its usual short connection: the sensors show the usage at the moment of the poll, once a minute (apps are measured
+  over 2 seconds), not an average. A poll now takes about 2 seconds longer.
+- The usage sensors are optional like the update and system information ones: when the API key may not read them
+  (the TrueNAS ones need `REPORTING_READ`) or no sample arrives within 20 seconds, only they go unavailable, and an
+  error other than a permission refusal is logged as a warning once.
+
 ## 1.4.1 (2026-11-25)
 
 Dependency update. Nothing changes in the integration itself: it still needs no Python packages from PyPI.

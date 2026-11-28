@@ -10,11 +10,67 @@ Each app (not each container) is a Home Assistant device named after the app.
 |---|---|---|
 | Switch | `switch.plex` | On while the app is running or starting up. Turn off to stop it; turn on to start it. |
 | Status sensor | `sensor.plex_status` | `running`, `stopped`, `crashed`, `deploying` or `stopping`. |
+| CPU usage | `sensor.plex_cpu_usage` | Percent of the **whole system's** CPU the app's containers use (100 % = every core busy), the figure TrueNAS's Apps page shows. |
+| Memory usage | `sensor.plex_memory_usage` | Memory used by all of the app's containers together (shown in MiB; change the unit in the entity's settings). |
+| Network received / sent | `sensor.plex_network_received`, `sensor.plex_network_sent` | The app's traffic per second, all of its container networks added up (shown in KiB/s). |
 | Restart button | `button.plex_restart` | Stops the app and starts it again. If the app is already stopped it only starts it. |
 | Force recreate button | `button.plex_force_recreate` | Asks TrueNAS to redeploy the app, which rebuilds its containers from scratch. |
 | Update | `update.plex` | On when TrueNAS says an update is available. Shows in Settings → Updates with the app's own icon. |
 
 (Exact ids depend on your app names.)
+
+### Usage sensors
+
+TrueNAS only offers live usage as a stream, so each poll takes **one sample**: TrueNAS measures the apps over
+2 seconds, and the system figures are its latest readings. A sensor therefore shows the usage at the moment of the
+poll, once a minute, not an average over the minute; a short burst between polls won't show. A stopped app reads 0.
+If the API key may not read the figures, or TrueNAS doesn't send them within 20 seconds, only these sensors are
+unavailable until the next poll that gets them.
+
+### App logs: the Get app logs action
+
+Logs aren't a sensor: they change all the time (which would fill Home Assistant's history database), can be large,
+and may contain things you don't want kept in Home Assistant. Instead the **TrueNAS Apps: Get app logs**
+(`truenas_apps.get_logs`) action fetches them when you ask, straight from TrueNAS, and returns them as response
+data. Nothing is stored.
+
+| Field | |
+|---|---|
+| App | The app's device (required). |
+| Lines | How many of the latest lines per container, 1 to 1000 (default 100). |
+| Container | Only this container: its service name (as in the app's compose file) or container ID. Empty for all. |
+
+Try it in **Developer tools → Actions**, with "Return response" on. The response looks like this:
+
+```yaml
+app: plex
+containers:
+  - service: plex
+    id: 3f1c…
+    state: running
+    lines:
+      - time: "2026-11-28 12:00:00.123456+00:00"
+        message: "Server started"
+```
+
+In a script, save it with `response_variable` and use it, for example to send yourself the last lines when an app
+crashes:
+
+```yaml
+actions:
+  - action: truenas_apps.get_logs
+    data:
+      device_id: "{{ device_id('sensor.plex_status') }}"
+      lines: 20
+    response_variable: logs
+  - action: notify.notify
+    data:
+      title: Plex crashed
+      message: "{{ logs.containers[0].lines | map(attribute='message') | join('\n') }}"
+```
+
+TrueNAS only has logs while an app is running, deploying or crashed; for a stopped app the action says so. Colour
+codes and control characters are removed, and very long lines are cut at 2,000 characters.
 
 ### Controls run in the background
 
@@ -36,6 +92,10 @@ The "backup" checkbox in Home Assistant's update dialog does nothing here.
 | Entity | Example id | What it does |
 |---|---|---|
 | Pool usage | `sensor.truenas_tank_usage` | Percent of the pool that's allocated, one per pool. |
+| CPU usage | `sensor.truenas_cpu_usage` | Percent of all CPU cores in use. |
+| Memory usage / Memory used | `sensor.truenas_memory_usage`, `sensor.truenas_memory_used` | Physical memory in use (total minus what Linux reports as available), as a percentage and in GiB. |
+| ZFS cache | `sensor.truenas_zfs_cache` | Memory the ZFS cache (ARC) holds. ZFS gives it back when apps need memory. |
+| Interface received / sent | `sensor.truenas_enp1s0_received`, `sensor.truenas_enp1s0_sent` | Traffic per second on each network interface TrueNAS has configured (0 while its link is down). One pair per interface, so bridged or bonded traffic isn't added up twice. |
 | System update | `update.truenas` | Shows the installed version and the newer one when TrueNAS finds an update, with a link to the release notes. |
 
 ### The system update entity never installs
@@ -51,6 +111,6 @@ and taking a backup. If you press **Install** on this entity, Home Assistant sho
 
 - If TrueNAS can't be reached, all entities become **unavailable** and the integration retries every minute.
 - If an app disappears from TrueNAS, its entities become unavailable (see [Installation](Installation.md) to delete them).
-- If the API key isn't allowed to read update or system information, only the matching entity is unavailable.
+- If the API key isn't allowed to read update or system information, or usage figures, only the matching entities are unavailable.
 
 See [Troubleshooting](Troubleshooting.md).

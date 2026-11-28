@@ -53,6 +53,24 @@ error. Check the app in the TrueNAS UI (**Apps**) and its job list.
 
 TrueNAS flagged an update without saying which version. The Install button still upgrades to the latest.
 
+## CPU, memory or network sensors are unavailable
+
+- **Only the TrueNAS ones** (CPU, memory, ZFS cache, interfaces): the API key may not read reporting data
+  (`REPORTING_READ`), or TrueNAS's reporting service (netdata) isn't running yet, for example just after a reboot.
+- **The app ones**: TrueNAS's apps service isn't running, or it didn't send a sample within 20 seconds (very many
+  containers can slow it down). The log then has a warning such as `TrueNAS app.stats failed (not a permission
+  problem): …`, once, and an info line when it works again.
+
+The other entities keep working either way.
+
+## Get app logs fails
+
+- "isn't running": TrueNAS only has logs of a running, deploying or crashed app.
+- "Choose the device of a TrueNAS app": pick an app's device, not the TrueNAS device.
+- "has no container": the **Container** field must be a service name from the app (for example `server`), or leave it
+  empty for all of them.
+- "Couldn't get the logs of …": TrueNAS couldn't be reached, or it refused; the rest of the message is its reason.
+
 ## The TrueNAS update entity is unavailable, or the card shows —
 
 The API key isn't allowed to read update status or system information. Those parts are optional; use a key with

@@ -13,8 +13,9 @@ custom_components/truenas_apps/
   coordinator.py     polling + background app actions
   entity.py          base entity classes, adds entities for new apps/pools
   sensor.py switch.py button.py update.py   one entity platform each
+  services.py        the get_logs action (services.yaml describes it)
   config_flow.py     setup / reconfigure / re-auth form
-  translations/en.json   form text
+  translations/en.json   form and action text
   brand/             icon.png, icon@2x.png
 tests/
   README.md            what each test checks

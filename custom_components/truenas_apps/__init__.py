@@ -2,7 +2,7 @@
 
 File map: ``api.py`` talks to TrueNAS, ``coordinator.py`` polls it and runs actions,
 ``entity.py`` has the shared entity bases, and ``sensor.py``/``switch.py``/``button.py``/
-``update.py`` are the entity platforms. ``config_flow.py`` is the setup form.
+``update.py`` are the entity platforms, ``services.py`` the get_logs action. ``config_flow.py`` is the setup form.
 """
 
 import logging
@@ -13,6 +13,7 @@ from homeassistant.helpers.device_registry import DeviceEntry
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> N
     entry.runtime_data = TrueNASCoordinator(hass, entry)
     await entry.runtime_data.async_config_entry_first_refresh()  # raises (and retries later) if TrueNAS is down
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_setup_services(hass)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:

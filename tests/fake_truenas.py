@@ -8,6 +8,7 @@
 import asyncio
 import collections
 import copy
+import json
 import random
 
 import aiohttp  # the stand-in from tests/stubs
@@ -48,6 +49,12 @@ def new_app(name, **extra):
         "latest_version": "1.0.0",
         "upgrade_available": False,
         "metadata": {"icon": f"https://example.invalid/{name}.png"},
+        "active_workloads": {
+            "container_details": [
+                {"service_name": name, "id": f"{name}-main-id", "state": "running"},
+                {"service_name": "db", "id": f"{name}-db-id", "state": "running"},
+            ]
+        },
     }
     return app | extra
 
@@ -70,6 +77,9 @@ class Server:
         self.self_signed = False  # a verified connection fails with a certificate error
         self.hang_connect = False  # connections never complete
         self.hang_forever = False  # ...and never even time out by themselves
+        self.stats_mode = "ok"  # ok | silent (no events) | error (the event source fails) | garbage
+        self.logs = [f"line {i}\n" for i in range(1, 251)]  # every container's log
+        self.subscriptions = 0  # live subscriptions, across connections
         self.job_mode = "ok"  # ok | fail | stuck | pruned | fail_if_stopped | wrong_job
         self.job_secs = 20
         self.jobs = {}
@@ -167,6 +177,17 @@ class Server:
             app["state"] = "DEPLOYING"
             self.counts["jobs_started"] += 1
             return ok(job_id)
+        elif method == "core.subscribe":
+            name = params[0]
+            ws.subs.add(name)
+            self.subscriptions += 1
+            ws.after.extend(self._events(name))
+            return ok(name)  # TrueNAS answers with a uuid; the name works as well here
+        elif method == "core.unsubscribe":
+            if params[0] in ws.subs:
+                ws.subs.discard(params[0])
+                self.subscriptions -= 1
+            return ok(None)
         elif method == "core.get_jobs":
             job_id = params[0][0][2]
             job = self.jobs.get(job_id)
@@ -183,6 +204,81 @@ class Server:
         if self.drift:
             result = self.drift(method, copy.deepcopy(result))
         return ok(result)
+
+    def _events(self, name):
+        """The frames an event source sends straight after subscribing."""
+
+        def event(fields):
+            return {
+                "jsonrpc": "2.0",
+                "method": "collection_update",
+                "params": {"msg": "added", "collection": name, "fields": fields},
+            }
+
+        def failed(reason):
+            error = {"error": 22, "errname": "EINVAL", "reason": reason, "trace": None, "extra": None}
+            return {"jsonrpc": "2.0", "method": "notify_unsubscribed", "params": {"collection": name, "error": error}}
+
+        source, _, arg = name.partition(":")
+        if source == "app.container_log_follow":
+            arg = json.loads(arg)
+            app = self.apps.get(arg["app_name"])
+            if app is None or app["state"] == "STOPPED":
+                return [failed("Unable to retrieve logs of stopped app")]
+            lines = self.logs[-arg["tail_lines"] :]
+            return [
+                event({"data": f"{arg['container_id']} {line}", "timestamp": "2026-11-28 12:00:00+00:00"})
+                for line in lines
+            ]
+        if self.stats_mode == "silent":
+            return []
+        if self.stats_mode == "error":
+            return [failed("Apps are not available")]
+        if self.stats_mode == "garbage":
+            return [event({"nonsense": True} if source == "app.stats" else ["nonsense"])]
+        if source == "app.stats":
+            stats = []
+            for app in self.apps.values():
+                running = app.get("state") == "RUNNING"
+                networks = [
+                    {"interface_name": "eth0", "rx_bytes": 2048, "tx_bytes": 1024},
+                    {"interface_name": "ix-internal", "rx_bytes": 100, "tx_bytes": 50},
+                ]
+                stats.append(
+                    {
+                        "app_name": app["name"],
+                        "cpu_usage": 12.5 if running else 0,
+                        "memory": 256 * 2**20 if running else 0,
+                        "networks": networks if running else [],
+                        "blkio": {"read": 0, "write": 0},
+                    }
+                )
+            return [event(stats)]
+        if source == "reporting.realtime":
+            sample = {
+                "cpu": {"cpu": {"usage": 23.4, "temp": 41}, "cpu0": {"usage": 20.0, "temp": 41}},
+                "memory": {
+                    "physical_memory_total": 32 * 2**30,
+                    "physical_memory_available": 24 * 2**30,
+                    "arc_size": 12 * 2**30,
+                },
+                "interfaces": {
+                    "enp1s0": {
+                        "link_state": "LINK_STATE_UP",
+                        "speed": 1000,
+                        "received_bytes_rate": 5000.0,
+                        "sent_bytes_rate": 2500.0,
+                    },
+                    "enp2s0": {
+                        "link_state": "LINK_STATE_DOWN",
+                        "speed": 0,
+                        "received_bytes_rate": 0,
+                        "sent_bytes_rate": 0,
+                    },
+                },
+            }
+            return [event(sample)]
+        return [failed("No such event source")]
 
 
 class _Connection:
@@ -211,6 +307,7 @@ class _Connection:
 
     async def __aexit__(self, *exc):
         self.server.open -= 1
+        self.server.subscriptions -= len(self.ws.subs)  # closing the socket ends its subscriptions
         self.ws.closed = True
 
 
@@ -222,6 +319,8 @@ class _Socket:
         self.queue = collections.deque()
         self.authed = False
         self.closed = False
+        self.subs = set()  # event sources subscribed to on this socket
+        self.after = []  # event frames to send after the reply being built
 
     async def send_json(self, msg):
         s = self.server
@@ -236,9 +335,14 @@ class _Socket:
             self.queue.append("BADJSON")
             return
         self.queue.append(s.handle(self, msg))
+        self.queue.extend(self.after)
+        self.after.clear()
 
     async def receive_json(self, timeout=None):
         await real_sleep(0)  # real sockets yield to the event loop
+        if not self.queue:  # nothing more is coming: wait out the timeout, as aiohttp would
+            await virtual_sleep(timeout or 300)
+            raise TimeoutError
         item = self.queue.popleft()
         if item == "CLOSE":
             raise TypeError("Received message 257:None is not WSMsgType.TEXT")

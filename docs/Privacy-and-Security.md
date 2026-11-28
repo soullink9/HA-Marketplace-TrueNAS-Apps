@@ -29,6 +29,14 @@ starts.
 Entries set up before 1.4.0 keep the setting they were saved with (off, unless you changed it): turn it on with
 Reconfigure once TrueNAS has a trusted certificate.
 
+## App logs
+
+App logs often hold things you wouldn't want spread around (paths, user names, sometimes tokens an app prints).
+So the integration never polls or stores them: the **Get app logs** action reads them from TrueNAS only when it runs,
+and only the action's caller gets them. They end up somewhere else only if your script or automation puts them there
+(a notification, a file, a template sensor), so think about who can read that. Anyone who can run actions in your
+Home Assistant (administrators, by default) can read app logs with it.
+
 ## What the integration can do to your TrueNAS
 
 With a key that can change apps, it can start, stop, restart, redeploy and upgrade your apps, and nothing else.
@@ -44,7 +52,10 @@ access to them (for example, hide them from dashboards shared with guests).
 - Only a permission refusal from TrueNAS is treated as "this API key may not read that"; any other error on those
   optional calls is logged as a warning, so a fault isn't mistaken for a restricted key.
 - When waiting for an app job, only the record of that exact job counts.
-- Error text from TrueNAS is stripped of control characters and shortened before it's shown in a notification.
+- Error text from TrueNAS is stripped of control characters and shortened before it's shown in a notification, and
+  log lines lose terminal escape codes and control characters and are cut at 2,000 characters.
+- Usage figures and logs come from short subscriptions on the same connection, which are ended as soon as the sample
+  or the lines are in, and every one has a time limit.
 - The CI workflows pin third-party actions that have no maintained release (`hacs/action`, hassfest) to a commit.
 - Every network operation has a time limit, so a hung server can't freeze Home Assistant.
 - A rejected API key stops polling instead of retrying forever.

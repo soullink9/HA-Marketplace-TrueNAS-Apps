@@ -11,3 +11,14 @@ class Platform(StrEnum):
     SENSOR = "sensor"
     SWITCH = "switch"
     UPDATE = "update"
+
+
+class UnitOfInformation(StrEnum):
+    BYTES = "B"
+    MEBIBYTES = "MiB"
+    GIBIBYTES = "GiB"
+
+
+class UnitOfDataRate(StrEnum):
+    BYTES_PER_SECOND = "B/s"
+    KIBIBYTES_PER_SECOND = "KiB/s"
