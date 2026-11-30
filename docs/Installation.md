@@ -1,6 +1,8 @@
 # Installation
 
-**Needs:** Home Assistant 2026.11 or newer, and TrueNAS 25.10 (Goldeye) or newer. It was built and tested on 25.10.7.
+**Needs:** Home Assistant 2026.11 or newer, and TrueNAS 25.10 (Goldeye) or newer, reachable from Home Assistant
+over HTTPS (it connects to `wss://<your TrueNAS>/api/current`). It was built and tested on TrueNAS 25.10.7. It
+contacts nothing else.
 
 ## From the Marketplace
 
@@ -45,11 +47,9 @@ worked.
 
 - **Host**: the hostname or IP of TrueNAS, with `:port` if you changed the port. No `https://` and no path.
 - **API key**: the key from step 2.
-- **Verify SSL certificate**: **on** by default, which works when TrueNAS has a certificate Home Assistant trusts (for
-  example one from Let's Encrypt, reached by the name on the certificate). TrueNAS's own default certificate is
-  self-signed, so setup then says the certificate couldn't be verified: install a trusted certificate, or turn this off
-  to connect anyway. See [Privacy and Security](Privacy-and-Security.md#verify-ssl-certificate) for what turning it off
-  means.
+- **Verify SSL certificate**: **on** by default.
+
+[Settings](Settings.md) explains each one, including what to do about TrueNAS's self-signed certificate.
 
 Home Assistant tests the connection before saving, and creates one device per app plus a **TrueNAS** device.
 
@@ -69,7 +69,11 @@ When you delete an app in TrueNAS, its entities become unavailable. To clear the
 
 ## Updating the integration
 
-Replace the `truenas_apps` folder with the new version from this repository and restart.
+From the Marketplace: updates appear under **Settings → Updates**. Install one, then restart Home Assistant when it
+offers the restart as a repair.
+
+By hand: replace the `truenas_apps` folder with the new version (the `truenas_apps.zip` on each
+[release](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps/releases) holds it) and restart.
 
 ## Removing
 

@@ -1,4 +1,4 @@
-# Entities and Controls
+# Entities
 
 Home Assistant asks TrueNAS for fresh data **once a minute**. Each poll opens a short connection and closes it again.
 
@@ -17,7 +17,9 @@ Each app (not each container) is a Home Assistant device named after the app.
 | Force recreate button | `button.plex_force_recreate` | Asks TrueNAS to redeploy the app, which rebuilds its containers from scratch. |
 | Update | `update.plex` | On when TrueNAS says an update is available. Shows in Settings → Updates with the app's own icon. |
 
-(Exact ids depend on your app names.)
+(Exact ids depend on your app names.) Names, icons and units follow Home Assistant's usual rules: change any of them
+in the entity's settings. If you enable an entity that was disabled, it shows Unknown until Home Assistant reloads
+the integration about 30 seconds later; that's normal.
 
 ### Usage sensors
 
@@ -54,7 +56,7 @@ containers:
 ```
 
 In a script, save it with `response_variable` and use it, for example to send yourself the last lines when an app
-crashes:
+crashes ([Dashboards and Automations](Dashboards-and-Automations.md) has this as a whole automation):
 
 ```yaml
 actions:
@@ -103,7 +105,8 @@ The "backup" checkbox in Home Assistant's update dialog does nothing here.
 This is deliberate. Updating the operating system should be done in the TrueNAS UI after saving your configuration
 and taking a backup. If you press **Install** on this entity, Home Assistant shows a message saying so and nothing happens.
 
-`update.truenas` also carries these **attributes**, which the [System Information Card](System-Information-Card.md) uses:
+`update.truenas` also carries these **attributes**, which the System Information card in
+[Dashboards and Automations](Dashboards-and-Automations.md) uses:
 `hostname`, `platform` (`TrueNAS hardware` or `Generic`), `edition` (`Community` or `Enterprise`) and `version_name`
 (the release codename).
 
@@ -113,4 +116,4 @@ and taking a backup. If you press **Install** on this entity, Home Assistant sho
 - If an app disappears from TrueNAS, its entities become unavailable (see [Installation](Installation.md) to delete them).
 - If the API key isn't allowed to read update or system information, or usage figures, only the matching entities are unavailable.
 
-See [Troubleshooting](Troubleshooting.md).
+See [Troubleshooting](Troubleshooting.md), and [How the Numbers Work](How-the-Numbers-Work.md) for where each value comes from.

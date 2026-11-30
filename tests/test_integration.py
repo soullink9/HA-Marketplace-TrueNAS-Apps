@@ -27,6 +27,7 @@ from fake_truenas import Server, Session, clock, new_app  # noqa: E402
 from homeassistant.config_entries import ConfigEntry  # noqa: E402
 from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.helpers.device_registry import DeviceEntry  # noqa: E402
+from translations import entity_icon, entity_name, exception_message, platform_of  # noqa: E402
 
 PKG = "custom_components.truenas_apps"
 integration = importlib.import_module(PKG)
@@ -106,7 +107,7 @@ async def poll(coord, entities, errors, count=1, hook=None):
 def entity(entities, cls, app, name=None):
     """Find an entity by class name, app and (for buttons) display name."""
     for e in entities:
-        if type(e).__name__ == cls and getattr(e, "_app", None) == app and (name is None or e._attr_name == name):
+        if type(e).__name__ == cls and getattr(e, "_app", None) == app and (name is None or entity_name(e) == name):
             return e
     raise LookupError((cls, app, name))
 
@@ -196,7 +197,7 @@ async def test_entities_and_values():
 
 def by_name(entities, cls, name):
     """Find a TrueNAS-device sensor by class and display name."""
-    return next(e for e in entities if type(e).__name__ == cls and e._attr_name == name)
+    return next(e for e in entities if type(e).__name__ == cls and entity_name(e) == name)
 
 
 async def test_usage_sensors():
@@ -262,13 +263,15 @@ async def test_get_logs_action():
     srv = reset(16)
     srv.logs[-1] = "\x1b[32mINFO\x1b[0m\tready\x07\n"
     hass, entry, coord, ents = await setup(srv)
-    services.async_setup_services(hass)
-    services.async_setup_services(hass)  # a second TrueNAS entry doesn't register it twice
+    assert integration.CONFIG_SCHEMA == ("config_entry_only", "truenas_apps")  # UI set-up only
+    assert await integration.async_setup(hass, {}) is True  # registered once, when the integration loads
+    assert len(hass.services.registered) == 1
+    await integration.async_setup_entry(hass, entry)  # setting up an entry doesn't register it again
     assert len(hass.services.registered) == 1
     hass.config_entries.entries["E1"] = entry
     hass.devices = {
-        "plex": DeviceEntry({("truenas_apps", "E1_plex")}, ["E1"]),
-        "truenas": DeviceEntry({("truenas_apps", "E1")}, ["E1"]),
+        "plex": DeviceEntry({("truenas_apps", "E1_plex")}, "E1"),
+        "truenas": DeviceEntry({("truenas_apps", "E1")}, "E1"),
     }
 
     async def get(**data):
@@ -742,6 +745,117 @@ async def test_config_flow():
     # reauth: a wrong key is refused and not echoed back
     form = await flow.async_step_reauth_confirm({"host": "nas.local", "api_key": "WRONG", "verify_ssl": False})
     assert form["errors"] == {"base": "invalid_auth"} and "api_key" not in form["suggested"]
+
+
+async def test_names_icons_and_translations():
+    """Every entity's name and icon come from translations, the English names never change, and no text has a URL."""
+    import json
+    import re
+
+    srv = reset()
+    _, _, _, ents = await setup(srv)
+    # Renaming one of these renames every user's entities, so changing this list is a breaking change.
+    expected = {
+        "AppStatus": {"Status"},
+        "AppCpu": {"CPU usage"},
+        "AppMemory": {"Memory usage"},
+        "AppNetwork": {"Network received", "Network sent"},
+        "AppSwitch": {None},
+        "AppButton": {"Restart", "Force recreate"},
+        "AppUpdate": {None},
+        "PoolUsage": {"tank usage"},
+        "SystemCpu": {"CPU usage"},
+        "SystemMemoryUsage": {"Memory usage"},
+        "SystemMemoryUsed": {"Memory used"},
+        "ZfsCache": {"ZFS cache"},
+        "InterfaceRate": {"enp1s0 received", "enp1s0 sent", "enp2s0 received", "enp2s0 sent"},
+        "SystemUpdate": {None},
+    }
+    found = collections.defaultdict(set)
+    for e in ents:
+        found[type(e).__name__].add(entity_name(e))
+        assert entity_icon(e).startswith("mdi:"), (type(e).__name__, platform_of(e))
+    assert dict(found) == expected, dict(found)
+
+    root = os.path.dirname(HERE)
+    integration_dir = os.path.join(root, "custom_components", "truenas_apps")
+    with open(os.path.join(integration_dir, "translations", "en.json")) as file:
+        en = json.load(file)
+
+    def strings(node, path=""):
+        """Every text in the translations, with where it is."""
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield from strings(value, f"{path}.{key}")
+        else:
+            yield path, node
+
+    for where, text in strings(en):
+        assert not re.search(r"https?://|www\.", text), f"hassfest refuses URLs in translations: {where}"
+    for step, form in en["config"]["step"].items():
+        assert set(form["data"]) == set(form["data_description"]), f"{step}: every field needs a data_description"
+    # Every translation_key the code raises an error with has its message.
+    from pathlib import Path
+
+    code = "".join(path.read_text() for path in Path(integration_dir).glob("*.py"))
+    used = set(re.findall(r'translation_key="(\w+)"', code)) | set(re.findall(r'_error\(\w+, "(\w+)"', code))
+    assert used and used <= set(en["exceptions"]), used - set(en["exceptions"])
+    assert exception_message("action_running", {"app": "plex"}) == "plex: another action is still running."
+
+
+async def test_diagnostics():
+    """The diagnostics download holds the last poll's data, with every key in TO_REDACT taken out."""
+    diagnostics = importlib.import_module(f"{PKG}.diagnostics")
+    srv = reset()
+    srv.apps["plex"].update(notes="admin password: hunter2", portals={"Web UI": "http://10.0.0.5:32400/"})
+    hass, entry, coord, _ = await setup(srv)
+    result = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert result["data"]["apps"]["plex"]["state"] == "RUNNING" and result["last_poll_succeeded"] is True
+    text = repr(result)
+    for secret in (srv.key, "hunter2", "10.0.0.5", "thevault"):
+        assert secret not in text, f"{secret} survived redaction"
+
+    def keys(node):
+        """Every (key, value) pair at any depth."""
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key, value
+                yield from keys(value)
+        elif isinstance(node, list):
+            for item in node:
+                yield from keys(item)
+
+    for key, value in keys(result):
+        if key in diagnostics.TO_REDACT:
+            assert value == "**REDACTED**", key
+
+
+async def test_malformed_records_are_skipped():
+    """A broken app or pool record, an odd name or a NaN never fails the poll; only that record is left out."""
+    srv = reset()
+    hass, entry, coord, ents = await setup(srv)
+    errors = collections.Counter()
+    srv.apps["bad name/../x"] = new_app("bad name/../x")
+    srv.apps["noname"] = new_app("x") | {"name": 42}  # a name that is not text
+    srv.pools["tank"]["size"] = float("nan")
+    await poll(coord, ents, errors)
+    assert coord.last_update_success and not coord.unexpected, dict(coord.unexpected)
+    assert set(coord.data["apps"]) == {"plex", "sonarr", "radarr"}, set(coord.data["apps"])
+    assert [e for e in ents if type(e).__name__ == "PoolUsage"][0].native_value is None
+    srv.apps["plex"]["state"] = 5  # a state that isn't text reads as unknown
+    await poll(coord, ents, errors)
+    assert entity(ents, "AppStatus", "plex").native_value is None and not errors, dict(errors)
+
+
+async def test_device_and_entity_id_hook():
+    """The TrueNAS device links to its web UI, and a renamed entity ID is handled in place (Home Assistant 2026.11)."""
+    srv = reset()
+    _, _, _, ents = await setup(srv)
+    system = [e for e in ents if type(e).__name__ == "SystemUpdate"][0]
+    assert system._attr_device_info.configuration_url == "https://nas"
+    status = entity(ents, "AppStatus", "plex")
+    status.async_entity_id_changed("sensor.old_name")
+    assert status.entity_id_changes == 1, "async_entity_id_changed must call super()"
 
 
 async def main():

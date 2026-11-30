@@ -2,32 +2,51 @@
 
 from collections.abc import Callable
 
+from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 
 
-class SystemEntity(CoordinatorEntity[TrueNASCoordinator]):
-    """An entity on the main "TrueNAS" device (pool usage, the system update)."""
+class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator]):
+    """What every entity of the integration shares: names come from translations, by ``translation_key``."""
 
     _attr_has_entity_name = True
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Home Assistant 2026.11 hook for an entity ID the user renamed: the entity is moved, not re-added.
+
+        Nothing here is keyed on the entity ID (everything goes by the coordinator and the unique ID), so there is
+        nothing to re-key; defining it opts in now, before it becomes mandatory.
+        """
+        super().async_entity_id_changed(old_entity_id)
+
+
+class SystemEntity(TrueNASEntity):
+    """An entity on the main "TrueNAS" device (pool usage, the system's own usage, the system update)."""
 
     def __init__(self, coordinator: TrueNASCoordinator, suffix: str) -> None:
         """``suffix`` keeps the unique id different for each kind of entity."""
         super().__init__(coordinator)
-        entry_id = coordinator.config_entry.entry_id
-        self._attr_unique_id = f"{entry_id}_{suffix}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name="TrueNAS", manufacturer="TrueNAS")
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_{suffix}"
+        # No sw_version: the device registry only takes it when the entity is added, so it would go stale after a
+        # TrueNAS update until Home Assistant restarts. The system update entity shows the running version live.
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name="TrueNAS",
+            manufacturer="TrueNAS",
+            configuration_url=f"https://{entry.data[CONF_HOST]}",
+        )
 
 
-class AppEntity(CoordinatorEntity[TrueNASCoordinator]):
+class AppEntity(TrueNASEntity):
     """An entity belonging to one app. Each app becomes its own Home Assistant device."""
-
-    _attr_has_entity_name = True
 
     def __init__(self, coordinator: TrueNASCoordinator, app: str, suffix: str) -> None:
         """``app`` is the TrueNAS app name; ``suffix`` keeps unique ids apart per entity kind."""
@@ -50,13 +69,13 @@ class AppEntity(CoordinatorEntity[TrueNASCoordinator]):
 
 def add_per_item(
     entry: TrueNASConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
     factory: Callable[[TrueNASCoordinator, str], CoordinatorEntity],
     kind: str = "apps",
 ) -> None:
     """Create ``factory(coordinator, name)`` for every app (or pool) now and for any that show up later.
 
-    ``kind`` is the key in the coordinator data to follow: "apps" or "pools".
+    ``kind`` is the key in the coordinator data to follow: "apps", "pools" or "interfaces".
     """
     coordinator = entry.runtime_data
     known: set[str] = set()

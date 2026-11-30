@@ -2,20 +2,23 @@
 
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import AppEntity, add_per_item
 
-# key: (display name, device class, the TrueNAS app.* methods to run, in order)
+# key (also the translation key for its name and icon): (device class, the TrueNAS app.* methods to run, in order)
 BUTTONS = {
-    "restart": ("Restart", ButtonDeviceClass.RESTART, ("stop", "start")),
-    "recreate": ("Force recreate", None, ("redeploy",)),  # redeploy rebuilds the containers
+    "restart": (ButtonDeviceClass.RESTART, ("stop", "start")),
+    "recreate": (None, ("redeploy",)),  # redeploy rebuilds the containers
 }
+
+# Every entity reads the coordinator's data, so Home Assistant needn't limit how many update at once.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add every button in ``BUTTONS`` for every app."""
     for key in BUTTONS:
@@ -28,7 +31,8 @@ class AppButton(AppEntity, ButtonEntity):
     def __init__(self, coordinator: TrueNASCoordinator, app: str, key: str) -> None:
         """Create the ``key`` button (see ``BUTTONS``) for ``app``."""
         super().__init__(coordinator, app, key)
-        self._attr_name, self._attr_device_class, self._methods = BUTTONS[key]
+        self._attr_translation_key = key
+        self._attr_device_class, self._methods = BUTTONS[key]
 
     async def async_press(self) -> None:
         """Run the button's job(s) in the background."""

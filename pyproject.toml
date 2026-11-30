@@ -1,5 +1,5 @@
 # Tooling settings only: Home Assistant installs the integration from custom_components/truenas_apps/, so nothing
-# here is needed to run it. CI (.github/workflows/ci.yml) uses these.
+# here is needed to run it. CI (scripts/check.sh) uses these, with the ruff pinned in requirements-ci.txt.
 
 [tool.ruff]
 line-length = 120
@@ -26,4 +26,5 @@ combine-as-imports = true
 # only after the stand-ins are registered (E402).
 "tests/test_*.py" = ["D101", "D102", "D103", "D105", "D107", "E402", "E731", "E741", "C408", "SIM102", "SIM105", "SIM113"]
 "tests/fake_*.py" = ["D1", "E402"]
+"tests/translations.py" = ["D1"]
 "tests/stubs/*" = ["E701", "E702", "E401", "E731", "D1", "I001", "F401", "B", "SIM", "C4"]

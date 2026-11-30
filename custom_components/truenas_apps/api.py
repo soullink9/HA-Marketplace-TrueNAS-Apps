@@ -21,7 +21,7 @@ from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CALL_TIMEOUT, POLL_TIMEOUT
+from .const import CALL_TIMEOUT, MAX_FRAME, POLL_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -158,7 +158,8 @@ async def connect(hass: HomeAssistant, data: dict) -> AsyncIterator[Connection]:
     with an error.
     """
     session = async_get_clientsession(hass, data[CONF_VERIFY_SSL])
-    async with session.ws_connect(f"wss://{data[CONF_HOST]}/api/current") as ws:
+    # Every wait is capped by the callers (asyncio.timeout) and by CALL_TIMEOUT per reply; frames are capped in size.
+    async with session.ws_connect(f"wss://{data[CONF_HOST]}/api/current", max_msg_size=MAX_FRAME) as ws:
         call = Connection(ws)
         if await call("auth.login_with_api_key", [data[CONF_API_KEY]]) is not True:
             raise PermissionError("Invalid API key")

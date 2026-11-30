@@ -8,14 +8,18 @@ from typing import Any
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import AppEntity, SystemEntity, add_per_item
 
+# Every entity reads the coordinator's data, so Home Assistant needn't limit how many update at once.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add an update entity per app and one for the TrueNAS system."""
     add_per_item(entry, async_add_entities, AppUpdate)
@@ -26,6 +30,7 @@ class AppUpdate(AppEntity, UpdateEntity):
     """An app's update. The Install button upgrades the app through TrueNAS."""
 
     _attr_name = None  # named after the device (the app)
+    _attr_translation_key = "app"  # for its icon, shown when the app has no picture of its own
     _attr_supported_features = UpdateEntityFeature.INSTALL
 
     def __init__(self, coordinator: TrueNASCoordinator, app: str) -> None:
@@ -74,6 +79,7 @@ class SystemUpdate(SystemEntity, UpdateEntity):
     """The TrueNAS operating system. Shows when an update exists but never installs one."""
 
     _attr_name = None  # named after the device ("TrueNAS")
+    _attr_translation_key = "system"  # for its icon
     _attr_title = "TrueNAS"
     _attr_supported_features = UpdateEntityFeature.INSTALL  # kept only so the button can explain itself
 
@@ -128,7 +134,4 @@ class SystemUpdate(SystemEntity, UpdateEntity):
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
         """Deliberately refuse: a system update should be run from TrueNAS after a backup."""
-        raise HomeAssistantError(
-            "TrueNAS can't be updated from Home Assistant. Save your configuration and "
-            "take a backup, then run the update from the TrueNAS web UI (System > Update)."
-        )
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="system_update_refused")

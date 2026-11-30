@@ -1,0 +1,68 @@
+{
+  "entity": {
+    "sensor": {
+      "status": {
+        "default": "mdi:docker"
+      },
+      "cpu": {
+        "default": "mdi:cpu-64-bit"
+      },
+      "memory": {
+        "default": "mdi:memory"
+      },
+      "network_rx": {
+        "default": "mdi:download-network"
+      },
+      "network_tx": {
+        "default": "mdi:upload-network"
+      },
+      "pool_usage": {
+        "default": "mdi:database"
+      },
+      "system_cpu": {
+        "default": "mdi:cpu-64-bit"
+      },
+      "memory_usage": {
+        "default": "mdi:memory"
+      },
+      "memory_used": {
+        "default": "mdi:memory"
+      },
+      "zfs_cache": {
+        "default": "mdi:cached"
+      },
+      "interface_rx": {
+        "default": "mdi:download-network"
+      },
+      "interface_tx": {
+        "default": "mdi:upload-network"
+      }
+    },
+    "button": {
+      "restart": {
+        "default": "mdi:restart"
+      },
+      "recreate": {
+        "default": "mdi:autorenew"
+      }
+    },
+    "switch": {
+      "app": {
+        "default": "mdi:docker"
+      }
+    },
+    "update": {
+      "app": {
+        "default": "mdi:docker"
+      },
+      "system": {
+        "default": "mdi:nas"
+      }
+    }
+  },
+  "services": {
+    "get_logs": {
+      "service": "mdi:text-box-search-outline"
+    }
+  }
+}

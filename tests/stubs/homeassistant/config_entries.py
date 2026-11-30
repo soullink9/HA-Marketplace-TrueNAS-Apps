@@ -7,6 +7,7 @@ T = TypeVar("T")
 class ConfigEntry(Generic[T]):
     def __init__(self, entry_id="E1", data=None, domain="truenas_apps"):
         self.entry_id, self.data, self.domain = entry_id, data or {}, domain
+        self.options = {}
         self._unload, self.bg, self.bg_errors = [], [], []
 
     def async_on_unload(self, cb):

@@ -12,7 +12,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Connection, TrueNASError, clean_text, connect, optional
-from .const import DOMAIN, JOB_CHECK_INTERVAL, JOB_TIMEOUT, POLL_INTERVAL, POLL_TIMEOUT, STATS_TIMEOUT
+from .const import APP_NAME, DOMAIN, JOB_CHECK_INTERVAL, JOB_TIMEOUT, POLL_INTERVAL, POLL_TIMEOUT, STATS_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,13 +58,20 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict]):
                 app_stats = await optional("app.stats", first_event(call, "app.stats", list))
                 system_stats = await optional("reporting.realtime", first_event(call, "reporting.realtime", dict))
         except PermissionError as err:  # bad or revoked key: stop polling and ask the user for a new one
-            raise ConfigEntryAuthFailed(err) from err
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed") from err
         except (ClientError, TimeoutError, RuntimeError) as err:  # unreachable, slow or erroring: retry next poll
-            raise UpdateFailed(err) from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="poll_failed",
+                translation_placeholders={"error": clean_text(str(err) or type(err).__name__)},
+            ) from err
+        if not isinstance(apps, list) or not isinstance(pools, list):
+            # Without these two lists there is nothing to show; anything else just loses the bad parts.
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="bad_reply")
         return {
-            "apps": {a["name"]: a for a in apps},
-            "pools": {p["name"]: p for p in pools},
-            "version": version,
+            "apps": by_name(apps),
+            "pools": by_name(pools),
+            "version": version if isinstance(version, str) else None,
             "update": update,
             "info": info,
             "ix": ix,
@@ -77,7 +84,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict]):
     def app_action(self, app: str, *methods: str) -> None:
         """Start ``app.<method>`` jobs one after another in the background (one action per app at a time)."""
         if app in self.busy:
-            raise HomeAssistantError(f"{app}: another action is still running")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="action_running", translation_placeholders={"app": app}
+            )
         self.busy.add(app)
         self.async_update_listeners()  # entities show "in progress" straight away
         self.config_entry.async_create_background_task(self.hass, self._run(app, methods), f"{DOMAIN}_{app}")
@@ -136,6 +145,20 @@ async def first_event(call: Connection, event: str, shape: type) -> list | dict:
     if not events or not isinstance(events[0], shape):
         raise TrueNASError(f"no {event} sample within {STATS_TIMEOUT} s")
     return events[0]
+
+
+def by_name(records: list) -> dict:
+    """Index ``app.query`` or ``pool.query`` records by name, skipping any record that isn't one.
+
+    The name becomes part of device identifiers and unique IDs and goes back to TrueNAS in requests, so a name of a
+    shape TrueNAS never gives (see ``APP_NAME``) is skipped rather than trusted. One bad record never fails the poll.
+    """
+    found = {}
+    for record in records:
+        name = record.get("name") if isinstance(record, dict) else None
+        if isinstance(name, str) and APP_NAME.fullmatch(name):
+            found[name] = record
+    return found
 
 
 def by_app(stats: list | None) -> dict | None:

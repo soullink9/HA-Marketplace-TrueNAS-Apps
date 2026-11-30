@@ -2,20 +2,33 @@
 
 File map: ``api.py`` talks to TrueNAS, ``coordinator.py`` polls it and runs actions,
 ``entity.py`` has the shared entity bases, and ``sensor.py``/``switch.py``/``button.py``/
-``update.py`` are the entity platforms, ``services.py`` the get_logs action. ``config_flow.py`` is the setup form.
+``update.py`` are the entity platforms, ``services.py`` the get_logs action. ``config_flow.py`` is the setup form,
+``diagnostics.py`` the diagnostics download. ``const.py`` holds the shared constants; ``translations/en.json`` and
+``icons.json`` the names, texts and icons.
 """
 
 import logging
 
 from homeassistant.const import CONF_HOST, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceEntry
+from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
+
+# Set up in the UI only; Home Assistant requires saying so when an integration has async_setup.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the get_logs action once, when Home Assistant loads the integration."""
+    async_setup_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
@@ -30,7 +43,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> N
     entry.runtime_data = TrueNASCoordinator(hass, entry)
     await entry.runtime_data.async_config_entry_first_refresh()  # raises (and retries later) if TrueNAS is down
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    async_setup_services(hass)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:

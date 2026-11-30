@@ -1,11 +1,11 @@
 import collections
 from typing import Generic, TypeVar
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
 
 T = TypeVar("T")
 
 
-class UpdateFailed(Exception):
+class UpdateFailed(HomeAssistantError):
     pass
 
 
@@ -53,6 +53,9 @@ class DataUpdateCoordinator(Generic[T]):
 class CoordinatorEntity(Generic[T]):
     def __init__(self, coordinator, context=None):
         self.coordinator = coordinator
+
+    def async_entity_id_changed(self, old_entity_id):  # Home Assistant 2026.11's Entity hook
+        self.entity_id_changes = getattr(self, "entity_id_changes", 0) + 1
 
     @property
     def available(self):

@@ -4,14 +4,17 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import AppEntity, add_per_item
 
+# Every entity reads the coordinator's data, so Home Assistant needn't limit how many update at once.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add one switch per app."""
     add_per_item(entry, async_add_entities, AppSwitch)
@@ -21,6 +24,7 @@ class AppSwitch(AppEntity, SwitchEntity):
     """On while the app is running (or starting up); turning it off stops the app."""
 
     _attr_name = None  # no extra name: the entity is named after the device (the app)
+    _attr_translation_key = "app"  # for its icon
 
     def __init__(self, coordinator: TrueNASCoordinator, app: str) -> None:
         """Create the switch for ``app``."""

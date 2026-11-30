@@ -81,7 +81,9 @@ def valid_host(value: str) -> str | None:
 class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
     """Ask for host, API key and SSL choice, and check that they work before saving."""
 
+    # Bump one of these (and add a step to async_migrate_entry in __init__.py) whenever what is stored changes.
     VERSION = 1
+    MINOR_VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """First-time setup (Settings > Devices & services > Add integration)."""

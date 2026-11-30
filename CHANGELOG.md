@@ -1,5 +1,51 @@
 # Changelog
 
+## 2026.11.29
+
+Versions are now dates. This release is newer than 1.5.0 and the Marketplace offers it as the usual update. Entities,
+their names and IDs, and every setting stay as they were.
+
+- **Diagnostics download.** **Settings → Devices & services → TrueNAS Apps → ⋮ → Download diagnostics** gives the
+  settings and the last data TrueNAS sent, for bug reports. The API key, host, host names, licence and serial
+  details, app notes and app addresses are removed first.
+- **Sturdier with odd data from TrueNAS.** An app or pool record without a proper name is skipped instead of failing
+  the whole poll, and a value that isn't a number (or a pool size of 0) shows as Unknown for that one sensor.
+- **Messages in Home Assistant's own way.** Entity names, icons and every error message (from the Get app logs
+  action, the system update's Install button, a busy app, a failed poll) now come from the integration's
+  translations. The English text is unchanged.
+- The **TrueNAS** device links to the TrueNAS web UI from its device page.
+- The **Get app logs** action is registered once when Home Assistant starts, so automations that use it check out
+  even while TrueNAS isn't loaded.
+- Built for Home Assistant 2026.11's entity ID hook: an entity whose ID you rename is moved in place.
+- **Get app logs** finds the app's TrueNAS through the device's single config entry, as Home Assistant 2026.11 asks
+  (the old way is deprecated and stops working in 2027.10).
+- The setup form's host help no longer contains a web address scheme (Home Assistant's checks refuse addresses in
+  translated text).
+- **Licence:** TrueNAS Apps is now under the MIT licence (it was GPL-3.0), and the licence ships inside the
+  integration's folder.
+
+### Repository
+
+- Date versions (`YYYY.M.D`, with `.2`, `.3`... for a later release the same day). The release scripts refuse any
+  other tag, sort versions by number, and publish no pre-releases; release titles are `V<version>`.
+- Every workflow runs bash, starts its `env:` with `GH_TELEMETRY: "false"` and `DO_NOT_TRACK: "1"` (a test checks
+  it), and runs the same `scripts/check.sh`. GitHub actions are pinned to commit SHAs (`actions/checkout` v7.0.1,
+  `actions/setup-python` v7.1.0), the Gitea image `python:3.14-trixie` by digest, and ruff 0.17.6 by its wheel
+  hashes (`requirements-ci.txt`).
+- The CI workflow that runs on pull requests fetches the code with plain git instead of `actions/checkout`, which
+  sends GitHub a report on pull requests that can't be switched off. `actions/checkout` stays only in the release
+  workflow, without stored credentials. Release jobs get write access only where they publish.
+- Gitea's workflows pass the token to git through the environment only, and its release workflow runs every check
+  (90 simulated days) before publishing.
+- The zip check also requires the licence and both brand icons at their exact sizes.
+- New pages: Settings, How the Numbers Work, and Dashboards and Automations (with the System Information card, which
+  replaces `examples/`). Entities and Controls is now Entities, Privacy and Security is now Privacy (with every
+  request listed, the telemetry checks and the security notes). New `SECURITY.md`; the Code of Conduct is now the
+  Contributor Covenant 2.1; CONTRIBUTING.md is reorganised.
+- New tests: translations (names, icons, error messages, no URLs), diagnostics redaction, malformed records, the
+  workflows' telemetry, shell and pinning, date versions, and that the minimum Home Assistant version agrees
+  everywhere.
+
 ## 1.5.0 (2026-11-28)
 
 Usage sensors for every app and for TrueNAS itself, and app logs on request.

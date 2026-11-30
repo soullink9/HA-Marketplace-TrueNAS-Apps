@@ -9,7 +9,7 @@
           "verify_ssl": "Verify SSL certificate"
         },
         "data_description": {
-          "host": "Name or IP address of your TrueNAS, optionally with a port, e.g. truenas.local or 192.168.1.10:8443. No https:// or path.",
+          "host": "Name or IP address of your TrueNAS, optionally with a port, e.g. truenas.local or 192.168.1.10:8443. Just the name or address: no https or path.",
           "api_key": "An API key from TrueNAS (user menu at the top right → API Keys).",
           "verify_ssl": "On by default. TrueNAS ships with a self-signed certificate that Home Assistant can't verify: install a trusted certificate on TrueNAS, or turn this off to connect anyway (still encrypted, but Home Assistant can't confirm it's really your TrueNAS)."
         }
@@ -22,7 +22,7 @@
           "verify_ssl": "Verify SSL certificate"
         },
         "data_description": {
-          "host": "Name or IP address of your TrueNAS, optionally with a port, e.g. truenas.local or 192.168.1.10:8443. No https:// or path.",
+          "host": "Name or IP address of your TrueNAS, optionally with a port, e.g. truenas.local or 192.168.1.10:8443. Just the name or address: no https or path.",
           "api_key": "Leave blank to keep the current key.",
           "verify_ssl": "On by default. TrueNAS ships with a self-signed certificate that Home Assistant can't verify: install a trusted certificate on TrueNAS, or turn this off to connect anyway (still encrypted, but Home Assistant can't confirm it's really your TrueNAS)."
         }
@@ -35,7 +35,7 @@
           "verify_ssl": "Verify SSL certificate"
         },
         "data_description": {
-          "host": "Name or IP address of your TrueNAS, optionally with a port, e.g. truenas.local or 192.168.1.10:8443. No https:// or path.",
+          "host": "Name or IP address of your TrueNAS, optionally with a port, e.g. truenas.local or 192.168.1.10:8443. Just the name or address: no https or path.",
           "api_key": "An API key from TrueNAS (user menu at the top right → API Keys).",
           "verify_ssl": "On by default. TrueNAS ships with a self-signed certificate that Home Assistant can't verify: install a trusted certificate on TrueNAS, or turn this off to connect anyway (still encrypted, but Home Assistant can't confirm it's really your TrueNAS)."
         }
@@ -44,11 +44,94 @@
     "error": {
       "cannot_connect": "Cannot connect to TrueNAS",
       "invalid_auth": "Invalid API key",
-      "invalid_host": "Enter only a hostname or IP address, optionally with :port (1–65535), with no https:// or path",
+      "invalid_host": "Enter only a hostname or IP address, optionally with :port (1–65535), with no https or path",
       "cert_failed": "TrueNAS's certificate couldn't be verified. TrueNAS uses a self-signed certificate unless you installed your own: install a certificate Home Assistant trusts (and use the name on it as the host), or turn off \"Verify SSL certificate\" to connect anyway. With it off, the connection is still encrypted, but a device on your network could pose as TrueNAS and capture the API key."
     },
     "abort": {
       "already_configured": "This TrueNAS is already configured"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "cpu": {
+        "name": "CPU usage"
+      },
+      "memory": {
+        "name": "Memory usage"
+      },
+      "network_rx": {
+        "name": "Network received"
+      },
+      "network_tx": {
+        "name": "Network sent"
+      },
+      "pool_usage": {
+        "name": "{pool} usage"
+      },
+      "system_cpu": {
+        "name": "CPU usage"
+      },
+      "memory_usage": {
+        "name": "Memory usage"
+      },
+      "memory_used": {
+        "name": "Memory used"
+      },
+      "zfs_cache": {
+        "name": "ZFS cache"
+      },
+      "interface_rx": {
+        "name": "{interface} received"
+      },
+      "interface_tx": {
+        "name": "{interface} sent"
+      }
+    },
+    "button": {
+      "restart": {
+        "name": "Restart"
+      },
+      "recreate": {
+        "name": "Force recreate"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "TrueNAS rejected the API key."
+    },
+    "poll_failed": {
+      "message": "Couldn't read TrueNAS: {error}"
+    },
+    "bad_reply": {
+      "message": "TrueNAS sent a reply this integration doesn't understand (no list of apps or pools)."
+    },
+    "action_running": {
+      "message": "{app}: another action is still running."
+    },
+    "system_update_refused": {
+      "message": "TrueNAS can't be updated from Home Assistant. Save your configuration and take a backup, then run the update from the TrueNAS web UI (System > Update)."
+    },
+    "lines_out_of_range": {
+      "message": "Lines must be between 1 and {max}."
+    },
+    "no_such_app": {
+      "message": "TrueNAS has no app named {app}."
+    },
+    "app_not_running": {
+      "message": "{app} isn't running: TrueNAS only keeps logs of running apps."
+    },
+    "no_such_container": {
+      "message": "{app} has no container \"{container}\"."
+    },
+    "logs_failed": {
+      "message": "Couldn't get the logs of {app}: {error}"
+    },
+    "not_an_app": {
+      "message": "Choose the device of a TrueNAS app (the TrueNAS device itself has no logs)."
     }
   },
   "services": {

@@ -1,171 +1,171 @@
-# Contributing to TrueNAS Apps
+# Contributing to TNA
 
-Thanks for helping. This page is for anyone changing the code: where things live, the rules the code keeps, how
-to check a change, and how to release one.
-
-## Ground rules
-
-- **Stay slim.** The integration deliberately exposes only Docker apps (their status, usage, logs on request and
-  updates), controls, pool usage, the system's CPU, memory and network, and the TrueNAS system update. Please open an
-  issue before adding a new kind of entity.
-- **No dependencies.** `manifest.json` has no `requirements`. The websocket client is the `aiohttp` that ships
-  with Home Assistant, and the API is plain JSON-RPC.
-- **No JavaScript, no custom cards.** Dashboards use Home Assistant's built-in cards (see `examples/`).
-- **Never install a TrueNAS system update from Home Assistant.** That should stay a deliberate action in the
-  TrueNAS UI, after a backup. `SystemUpdate.async_install` refuses on purpose.
-- **Never let a failure escape unseen.** Polling failures become `UpdateFailed` (entities go unavailable and retry);
-  background actions end in a persistent notification; everything has a timeout.
-- **Keep unique ids stable.** Changing them orphans every user's entities.
-
-## Where things live
-
-| File | What it does |
-|---|---|
-| `const.py` | The domain, the platform list and every timing number. |
-| `api.py` | The websocket connection: connect, log in, `call(method, params)`, and `call.events()` for event sources. |
-| `coordinator.py` | Polls TrueNAS once a minute and runs start/stop/restart/upgrade jobs in the background. |
-| `entity.py` | Base classes (`AppEntity`, `SystemEntity`) and `add_per_item`, which adds entities for new apps and pools. |
-| `sensor.py`, `switch.py`, `button.py`, `update.py` | One entity platform each. |
-| `services.py`, `services.yaml` | The `get_logs` action, which returns an app's logs as response data. |
-| `config_flow.py` | Setup, reconfigure and re-authentication share one form. |
-| `__init__.py` | Entry setup/unload and deleting an app's device. |
-| `translations/en.json` | Text for the setup form and the action. |
-| `brand/` | The integration's icon (used by Home Assistant 2026.3 and newer, no brands repository needed). |
-
-**Adding a button:** add a line to `BUTTONS` in `button.py` (name, device class, the `app.*` methods to run).
-
-**Asking TrueNAS for something new:** add the call to `_async_update_data` in `coordinator.py` (use `optional()` if a
-limited API key might not be allowed), add its result to the returned dict, and document the key in the class
-docstring. Something TrueNAS only offers as an event source (live figures, logs) is read with `call.events()`, which
-subscribes, collects and unsubscribes on the same short connection (see `first_event()` in `coordinator.py`).
+Thanks for helping. This page is for anyone changing TrueNAS Apps (TNA): how to check a change, the rules the code
+keeps, how to write commits, and how a release is made. [Development](docs/Development.md) is the map of the code.
 
 ## Checking a change
 
-You need Python 3.14 (what Home Assistant 2026.11 runs on, and what the workflows use) and
-[ruff](https://docs.astral.sh/ruff/) (`pip install ruff`).
+You need Python 3.14 (what Home Assistant 2026.11 runs on, and what CI uses) and the pinned ruff:
+
+```sh
+python3 -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
+scripts/check.sh        # ruff check, ruff format --check, the tests, and building and checking the zip
+```
+
+`scripts/check.sh` is exactly what every workflow runs. Its parts, for when you want just one:
 
 | Command | When |
 |---|---|
-| `ruff check custom_components tests` and `ruff format custom_components tests` | every change |
+| `ruff check` and `ruff format --check` (`ruff format` fixes the formatting) | every change |
 | `python3 tests/test_integration.py` | every change (seconds) |
-| `python3 tests/test_integration.py 90` | before a release (90 simulated days) |
-| `python3 tests/test_release.py` | any change to `scripts/` or the release workflows |
-| `python3 scripts/build_package.py` | before a release: builds `dist/truenas_apps.zip` and checks it installs |
+| `python3 tests/test_integration.py 90` | before a release (90 simulated days; the release workflows run this) |
+| `python3 tests/test_release.py` | every change: it also checks the workflows and the version agreement |
+| `python3 scripts/build_package.py` | builds `dist/truenas_apps.zip` and checks it installs |
 
-The tests use a fake TrueNAS (`fake_truenas.py`) and small stand-ins for Home Assistant and aiohttp (`stubs/`), so
-they need no installs and no real server, and months of polling take seconds. They exercise the integration's own
-code paths (polling, failure handling, app actions, entity values, device removal), but can't prove it works with
-real Home Assistant. Try a change on a real instance too.
-
-Gitea's runner runs `ruff`, 30 simulated days, the release tests and the zip build on every push
-(`.gitea/workflows/test.yml`). On GitHub the same checks run plus Home Assistant's `hassfest` and the Marketplace's
-own checks, which come from GitHub and can only run there. [tests/README.md](tests/README.md) lists what each test
-checks.
-
-Code style: `ruff` settles formatting and import order (see `pyproject.toml`). Every function and class has a
-docstring, and comments say why, not what.
-
-## Documentation
-
-[README.md](README.md) is the front page, and every other page lives in [`docs/`](docs). When a change alters
-something a page describes, update that page in the same commit.
+The tests need nothing installed and no real server: they use a fake TrueNAS (`tests/fake_truenas.py`) and small
+stand-ins for Home Assistant (`tests/stubs/`). They can't prove the integration works on a real Home Assistant, so try
+a change on a real instance too. Home Assistant's `hassfest` and the Marketplace's own checks only run on GitHub,
+after a push.
 
 ## Standards for every change
 
 - **Readable over clever.** Write code a newcomer can follow on the first read. Prefer a few plain lines with a named
   variable to a dense one-liner, a nested conditional expression, or a trick that needs a comment to decode.
 - **Comment the why.** Every function and class has a docstring. Comments explain why the code does something
-  non-obvious (a quirk of the device or service, a Home Assistant rule, a deliberate trade-off), not what each line
-  does.
-- **Keep names consistent.** Follow the names already used in the integration: the same words for
-  the same things, Home Assistant's conventions for entities and config entries, `snake_case` for Python names and
-  `camelCase` for JavaScript.
-- **Keep the docs in step.** When you change a function, class or behaviour, update its docstring, its comments and the
-  pages under `docs/` (and the README) that describe it in the same commit.
-- **Keep the tests green.** Every change keeps existing behaviour and passes all of the tests. When you
-  fix a bug, add the situation that caused it to the tests so it stays fixed.
-- **No new dependencies without approval.** Don't add a third-party library (to a `manifest.json`, a
-  `requirements.txt` or CI) without asking in an issue first. This page says what it already depends on and why.
+  non-obvious (a quirk of TrueNAS, a Home Assistant rule, a deliberate trade-off), not what each line does.
+- **Consistent names.** The same words for the same things, Home Assistant's conventions for entities and config
+  entries, `snake_case` in Python.
+- **Docs in step.** When a change alters something the README, a page in `docs/`, a docstring or a comment describes,
+  update it in the same commit, and add the change to [CHANGELOG.md](CHANGELOG.md).
+- **Tests green.** Every change keeps existing behaviour and passes every check. When you fix a bug, add the situation
+  that caused it to the tests so it stays fixed.
+- **No new dependencies without approval.** `manifest.json` has `"requirements": []`: the websocket client is the
+  `aiohttp` that ships with Home Assistant, and the API is plain JSON-RPC. Ask in an issue before adding a library,
+  a CI tool or an action.
+- **No telemetry, ever.** Nothing in the integration, the tests, CI or the tools may report usage. Every workflow's
+  `env:` starts with `GH_TELEMETRY: "false"` and `DO_NOT_TRACK: "1"` (checked by `tests/test_release.py`). When you
+  add or update a tool, check it for telemetry and turn it off; [Privacy](docs/Privacy.md#telemetry) lists what has
+  been checked.
+- **Validate everything TrueNAS sends.** Wrong types, NaN and infinity count as missing; one bad record never fails a
+  poll; each optional part fails on its own (only its entities go unavailable).
+- **Every request is bounded.** A time limit on every wait, a size limit on every frame.
+- **Stay slim.** The integration exposes Docker apps (status, usage, logs on request, updates and controls), pool
+  usage, the system's CPU, memory and network, and the TrueNAS system update. Please open an issue before adding a
+  new kind of entity.
+- **Never install a TrueNAS system update from Home Assistant.** That stays a deliberate action in TrueNAS, after a
+  backup. `SystemUpdate.async_install` refuses on purpose.
+- **Keep unique IDs and translation keys stable.** Changing one orphans every user's entities.
+- **Write down skipped hardening.** When a security step is deliberately left out, say why in
+  [Development](docs/Development.md#decisions-and-trade-offs).
 
 ### Test layout
 
-The tests use these names:
-
-```
+```text
 tests/
-  stubs/                  stand-ins for Home Assistant and the libraries the integration uses
-  test_integration.py     the real integration against the stand-ins and a fake device or service
-  test_<subject>.py       any other checks (test_engine.py, test_blueprint.py, test_live_proxy.py)
-  test_<subject>_soak.py  a long simulation: it takes a length as an argument, and CI runs a short one
-  fake_<service>.py       a fake device or service, when it's too big to live inside the test
-  requirements.txt        what the tests need beyond Python, if they need anything
+  README.md              what each test checks
+  test_integration.py    the real integration against the stand-ins and a fake TrueNAS
+  test_release.py        the release scripts, the workflows, the version agreement, the no-telemetry check
+  fake_truenas.py        the fake TrueNAS and a virtual clock
+  translations.py        reads en.json and icons.json the way Home Assistant does
+  stubs/                 stand-ins for Home Assistant and the libraries the integration uses
 ```
 
-Every `test_*.py` is a plain script, not a pytest suite: run it with `python3` from the repository root, and it
-exits non-zero if any check fails.
+Every `test_*.py` is a plain script: run it with `python3` from the repository root, and it exits non-zero if any
+check fails. The tests move to `pytest-homeassistant-custom-component` (a real Home Assistant in the test process)
+once it has a release for Home Assistant 2026.11.
 
 ### The Marketplace
 
-`hacs.json` at the root is the Marketplace's file: the name it lists and the oldest Home Assistant version the
-integration works with. Keep that version in step with the README's requirements.
+`hacs.json` is the Marketplace's file: the name it lists and the oldest Home Assistant release the integration
+works with. `hacs.json` says `2026.11.0`. Users add the repository as a custom repository (the README's first
+button does that). `hacs.json` doesn't set `zip_release`: the Marketplace installs `custom_components/truenas_apps/`
+straight from the tagged source.
+
+### Only the latest Home Assistant
+
+The integration is built for the current Home Assistant release and nothing older: no backwards-compatibility code,
+and new Home Assistant behaviour is opted in to straight away. When the code needs a newer release, raise the
+minimum in `hacs.json`, in the **Needs** lines of the README and [Installation](docs/Installation.md), and in the
+sentence above; a test fails if they differ.
 
 ## Commits
 
-Use [Conventional Commits](https://www.conventionalcommits.org/): a type, an optional scope, then a short summary in
-the imperative.
+Use [Conventional Commits](https://www.conventionalcommits.org/): a type, then a short summary in the imperative,
+lower case. A release commit ends its subject with `, release <version>`. The body is a sentence or two on what
+changed for users and why, then a list.
 
+```text
+feat: show each app's CPU usage, release 2026.11.29
+
+Apps get a CPU usage sensor, read from TrueNAS's app.stats once a minute:
+- AppCpu sensor, percent of the whole system's CPU
+- docs/Entities.md lists it
 ```
-feat: add a diagnostics download
-fix: keep the last value when the service is briefly unreachable
-refactor: split the coordinator's update into steps
-docs: explain the safety settings
-test: cover a reply with a missing field
-chore: update the CI actions
-```
+
+Types: `feat`, `fix`, `ci`, `docs`, `refactor`, `test`, `chore`. A breaking change (an entity ID, a state value, a
+removed option) adds `!` after the type and a `BREAKING CHANGE:` paragraph, and needs the maintainer's approval
+first. The only trailer used is `Co-authored-by:`, for a contributor whose work is applied.
 
 ## Releasing
 
-Gitea is the main copy of this repository. It push-mirrors to GitHub, which is the public copy: the Marketplace
-installs from GitHub's releases, so every link in the docs and release notes points there.
+Gitea is the main copy of this repository. It push-mirrors to GitHub, the public copy: the Marketplace installs from
+GitHub's releases, so every link in the docs and release notes points there.
 
-1. Bump `version` in `custom_components/truenas_apps/manifest.json`. Versions go up together: there is only this
-   one.
-2. Add the release to the top of [CHANGELOG.md](CHANGELOG.md), under a heading `## X.Y.Z (date)` (move what's under
-   `## Unreleased` into it).
-3. Run the checks above, the 90-day run included.
-4. Commit and push to Gitea, then publish with Gitea's **Release** workflow (`.gitea/workflows/release.yml`),
-   either way:
-   - **Actions → Release → Run workflow**, and enter the version without the `v` (for example `1.2.1`). It
-     creates the tag `v1.2.1` on the commit it releases.
-   - or push a version tag: `git tag v1.2.1 && git push origin v1.2.1`.
+**Versions are dates**: `YYYY.M.D`, the release date in US Eastern time with no leading zeros (`2026.11.29`,
+`2026.1.5`). A second release on the same day adds a fourth number from 2 (`2026.11.29.2`, `2026.11.29.3`). That is
+Home Assistant's own format, and it sorts correctly for the Marketplace (a `-R2` suffix would sort as a pre-release,
+below the plain version) and for Python (which would turn `2026.01.05` into `2026.1.5`). There are no pre-releases.
+`manifest.json` holds the only version number. (Releases up to 1.5.0 used `X.Y.Z`; any date version is newer.)
 
-   The workflow checks the version matches the manifest and `CHANGELOG.md` (`scripts/release_notes.py`), runs every
-   check, builds `truenas_apps.zip` and checks it installs as `custom_components/truenas_apps/`
-   (`scripts/build_package.py`), and publishes the release on Gitea with the zip and notes: install steps, then that
-   version's changelog section (`scripts/publish_gitea_release.py`). A version with a suffix (`-beta`) is published
-   as a pre-release. If any check fails, nothing is published. Running it again for the same version updates the
-   release and replaces its zip.
+To cut a release:
 
-5. Gitea's push mirror then sends the commits and the new tag to GitHub, at its next push (every 8 hours). Every push
-   from it starts GitHub's own **Release** workflow (`.github/workflows/release.yml`), which publishes each version
-   tag that has no GitHub release yet: the same checks, then the same files (the builds are repeatable, byte for
-   byte), title and notes, so GitHub's releases match Gitea's. The Marketplace picks it up from GitHub. If GitHub is
-   down, the mirror catches up later; the Gitea release is already done. Don't make releases or tags on GitHub
-   itself: the mirror deletes tags Gitea doesn't have, and GitHub follows Gitea on its own.
+1. Make the change, with its docs and tests.
+2. Bump `version` in `custom_components/truenas_apps/manifest.json`.
+3. Add `## <version>` at the top of [CHANGELOG.md](CHANGELOG.md) (moving what's under `## Unreleased` into it):
+   user-facing bullets first, developer-only changes under `### Repository`.
+4. Run every check (above).
+5. Commit on `main` (`feat: ..., release 2026.11.29`), and tag it: `git tag -a v2026.11.29 -m "TNA 2026.11.29"`.
+6. Push both to Gitea: `git push origin main v2026.11.29` (main first or together, never the tag alone).
 
-The Gitea workflows use no actions (`actions/checkout` and the like download from GitHub): each job runs in a plain
-image from Docker Hub (`python:3.14-trixie`) and fetches the code from Gitea with git, so testing and releasing
-keep working when GitHub can't be reached. Only `ruff` comes from PyPI. When the runner's jobs can't reach Gitea at
-its public address (a runner on the same Docker network as Gitea, say), set an Actions variable `GITEA_INTERNAL_URL`
-to the address they can reach (`http://gitea-server:3000`); both workflows and the publish script use it.
+What happens next:
 
-Keep every tag on Gitea: the push mirror makes GitHub's tags match Gitea's, so a tag missing from Gitea is deleted on
-GitHub, and the GitHub release on it turns into a draft.
+- Gitea's **Release** workflow (`.gitea/workflows/release.yml`) checks the tag is a date version that matches
+  `manifest.json` and has a `CHANGELOG.md` section (`scripts/release_notes.py`), runs every check (90 simulated
+  days), builds `truenas_apps.zip` (`scripts/build_package.py`) and publishes the Gitea release, titled
+  `V2026.11.29`, with install steps and that version's changelog section. If anything fails, nothing is published.
+  **Actions → Release → Run workflow** with the version does the same and creates the tag itself.
+- The push mirror (set to sync when commits are pushed, as well as on its interval, and to mirror tags) sends the
+  commits and the tag to GitHub. **Settings → Repository → Mirror settings → Synchronize now** on Gitea pushes it
+  straight away.
+- Every push from the mirror starts GitHub's **Release** workflow (`.github/workflows/release.yml`), which publishes
+  every version tag that has no GitHub release yet: the same checks, then the same files (the builds are repeatable,
+  byte for byte), title and notes. The Marketplace picks the release up from GitHub.
+
+**Doc-only changes are not released.** A change that touches only the README, `docs/`, `CONTRIBUTING.md` or the other
+root `.md` files is a plain `docs: ...` commit on `main`, with no version bump and no tag. Add a bullet under
+`## Unreleased` → `### Repository` in the changelog if it's worth a reader's notice; the next release moves it under
+its version.
+
+**Pinning.** GitHub actions are pinned to a full commit SHA (with the tag or branch in a comment), the Gitea job image
+by digest, and ruff by version and wheel hashes in `requirements-ci.txt`. To update one, look up the new value,
+check what changed (and that it sends no telemetry), replace every occurrence (`grep -rn` the old value) and ship it
+as a maintenance release.
+
+**Keep every tag on Gitea.** Never delete or move a pushed tag: the mirror deletes it on GitHub too, and the GitHub
+release turns into a draft. Never make tags or releases on GitHub itself. A mistake is fixed with a new release.
+
+**When a release doesn't appear on GitHub:** check that the tag reached GitHub (the mirror runs on an interval;
+Synchronize now pushes it), then look at GitHub's **Release** workflow run. GitHub starts no workflow when more than
+three tags arrive in one push, which is why the workflow also runs on every push to `main` and publishes every
+missing release; **Actions → Release → Run workflow** on GitHub runs it by hand. If the Marketplace's own check fails
+on a fresh repository, the repository needs its description and topics set on GitHub.
 
 ## Reporting bugs
 
-Open an issue with your Home Assistant, TrueNAS and integration versions, what you did and what you expected.
-The log helps: **Settings → System → Logs**, search for `truenas_apps`. Remove API keys and hostnames you don't
-want public before posting.
+[Open an issue](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps/issues/new/choose) with your Home Assistant,
+TrueNAS and integration versions, what you did and what you expected, and the log (**Settings → System → Logs**,
+search for `truenas_apps`). The diagnostics download helps too ([Troubleshooting](docs/Troubleshooting.md#debug-logging-and-diagnostics)).
+Remove API keys and hostnames you don't want public before posting. Security problems go through
+[SECURITY.md](SECURITY.md) instead.
 
 Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).

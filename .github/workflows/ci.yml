@@ -1,5 +1,8 @@
 # Checks every push and pull request, weekly (to catch Home Assistant changes), and on demand.
-# Everything here except hassfest can also be run locally; see CONTRIBUTING.md.
+# Everything here except hassfest can also be run locally (scripts/check.sh); see CONTRIBUTING.md.
+#
+# This runs on pull requests, so it fetches the code with plain git instead of actions/checkout: on a pull request
+# to a public repository actions/checkout sends GitHub a report that can't be switched off (see docs/Privacy.md).
 name: CI
 
 on:
@@ -12,16 +15,28 @@ on:
 permissions:
   contents: read
 
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   lint:
     name: Lint and format (ruff)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: pip install ruff
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - run: "python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt"
       - run: ruff check
       - run: ruff format --check
 
@@ -29,18 +44,22 @@ jobs:
     name: Home Assistant's integration checks (hassfest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master as of 2026-11-25
 
   tests:
-    name: Tests (fake TrueNAS, 30 simulated days)
+    name: Tests and build (fake TrueNAS, 30 simulated days)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: python tests/test_integration.py 30
-      - run: python tests/test_release.py
-      - name: Build truenas_apps.zip, and check it installs
-        run: python scripts/build_package.py
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - run: "python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt"
+      - run: scripts/check.sh 30

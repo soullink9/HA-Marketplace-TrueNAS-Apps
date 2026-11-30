@@ -1,21 +1,25 @@
 """Sensors: each app's status and usage, pool usage, and the TrueNAS system's own CPU, memory and network."""
 
+import math
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE, UnitOfDataRate, UnitOfInformation
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import AppEntity, SystemEntity, add_per_item
 
-# Network directions: (key in TrueNAS's app.stats, key in its reporting.realtime, display name)
-DIRECTIONS = {"rx": ("rx_bytes", "received_bytes_rate", "received"), "tx": ("tx_bytes", "sent_bytes_rate", "sent")}
+# Network directions: (key in TrueNAS's app.stats, key in its reporting.realtime). The names are in translations.
+DIRECTIONS = {"rx": ("rx_bytes", "received_bytes_rate"), "tx": ("tx_bytes", "sent_bytes_rate")}
+
+# Every entity reads the coordinator's data, so Home Assistant needn't limit how many update at once.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: TrueNASConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add the per-app sensors, a usage sensor per pool and per network interface, and the system sensors."""
     for factory in (AppStatus, AppCpu, AppMemory):
@@ -30,8 +34,10 @@ async def async_setup_entry(
 
 
 def number(value: Any) -> float | None:
-    """A number TrueNAS sent, or None for anything else (bool counts as anything else)."""
+    """A number TrueNAS sent, or None for anything else (a bool, NaN and infinity count as anything else)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if not math.isfinite(value):
         return None
     return value
 
@@ -39,16 +45,17 @@ def number(value: Any) -> float | None:
 class AppStatus(AppEntity, SensorEntity):
     """The app's state as text: running, stopped, crashed, deploying or stopping."""
 
-    _attr_name = "Status"
+    _attr_translation_key = "status"
 
     def __init__(self, coordinator: TrueNASCoordinator, app: str) -> None:
         """Create the status sensor for ``app``."""
         super().__init__(coordinator, app, "status")
 
     @property
-    def native_value(self) -> str:
-        """TrueNAS reports e.g. "RUNNING"; Home Assistant states are lower case."""
-        return self.app.get("state", "unknown").lower()
+    def native_value(self) -> str | None:
+        """TrueNAS reports e.g. "RUNNING"; Home Assistant states are lower case. Anything but text is unknown."""
+        state = self.app.get("state")
+        return state.lower() if isinstance(state, str) else None
 
 
 class AppUsage(AppEntity, SensorEntity):
@@ -75,7 +82,7 @@ class AppUsage(AppEntity, SensorEntity):
 class AppCpu(AppUsage):
     """Percent of the whole system's CPU the app's containers use (100 % = every core busy), as TrueNAS shows it."""
 
-    _attr_name = "CPU usage"
+    _attr_translation_key = "cpu"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 1
 
@@ -92,7 +99,7 @@ class AppCpu(AppUsage):
 class AppMemory(AppUsage):
     """Memory the app's containers use, in total."""
 
-    _attr_name = "Memory usage"
+    _attr_translation_key = "memory"
     _attr_device_class = SensorDeviceClass.DATA_SIZE
     _attr_native_unit_of_measurement = UnitOfInformation.BYTES
     _attr_suggested_unit_of_measurement = UnitOfInformation.MEBIBYTES
@@ -119,8 +126,8 @@ class AppNetwork(AppUsage):
     def __init__(self, coordinator: TrueNASCoordinator, app: str, direction: str) -> None:
         """Create the ``direction`` ("rx" or "tx", see ``DIRECTIONS``) traffic sensor for ``app``."""
         super().__init__(coordinator, app, f"network_{direction}")
-        self._key, _, label = DIRECTIONS[direction]
-        self._attr_name = f"Network {label}"
+        self._key, _ = DIRECTIONS[direction]
+        self._attr_translation_key = f"network_{direction}"
 
     @property
     def native_value(self) -> float | None:
@@ -143,7 +150,8 @@ class PoolUsage(SystemEntity, SensorEntity):
         """Create the usage sensor for ``pool``."""
         super().__init__(coordinator, f"pool_{pool}")
         self._pool = pool
-        self._attr_name = f"{pool} usage"
+        self._attr_translation_key = "pool_usage"
+        self._attr_translation_placeholders = {"pool": pool}
 
     @property
     def available(self) -> bool:
@@ -154,8 +162,10 @@ class PoolUsage(SystemEntity, SensorEntity):
     def native_value(self) -> float | None:
         """Allocated space as a percentage of the pool size (None if TrueNAS gave no numbers)."""
         pool = self.coordinator.data["pools"][self._pool]
-        size, used = pool.get("size"), pool.get("allocated")
-        return round(used / size * 100, 1) if size and used is not None else None
+        size, used = number(pool.get("size")), number(pool.get("allocated"))
+        if not size or used is None:
+            return None
+        return round(used / size * 100, 1)
 
 
 class SystemUsage(SystemEntity, SensorEntity):
@@ -180,7 +190,7 @@ class SystemUsage(SystemEntity, SensorEntity):
 class SystemCpu(SystemUsage):
     """Percent of all CPU cores in use."""
 
-    _attr_name = "CPU usage"
+    _attr_translation_key = "system_cpu"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 1
 
@@ -210,7 +220,7 @@ class SystemMemory(SystemUsage):
 class SystemMemoryUsage(SystemMemory):
     """Percent of physical memory in use."""
 
-    _attr_name = "Memory usage"
+    _attr_translation_key = "memory_usage"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_suggested_display_precision = 1
 
@@ -228,7 +238,7 @@ class SystemMemoryUsage(SystemMemory):
 class SystemMemoryUsed(SystemMemory):
     """Physical memory in use."""
 
-    _attr_name = "Memory used"
+    _attr_translation_key = "memory_used"
     _attr_device_class = SensorDeviceClass.DATA_SIZE
     _attr_native_unit_of_measurement = UnitOfInformation.BYTES
     _attr_suggested_unit_of_measurement = UnitOfInformation.GIBIBYTES
@@ -248,7 +258,7 @@ class SystemMemoryUsed(SystemMemory):
 class ZfsCache(SystemUsage):
     """Memory the ZFS cache (ARC) holds. ZFS gives it back when apps need memory, so it isn't counted as used here."""
 
-    _attr_name = "ZFS cache"
+    _attr_translation_key = "zfs_cache"
     _attr_device_class = SensorDeviceClass.DATA_SIZE
     _attr_native_unit_of_measurement = UnitOfInformation.BYTES
     _attr_suggested_unit_of_measurement = UnitOfInformation.GIBIBYTES
@@ -277,8 +287,9 @@ class InterfaceRate(SystemEntity, SensorEntity):
         """Create the ``direction`` ("rx" or "tx", see ``DIRECTIONS``) traffic sensor for ``interface``."""
         super().__init__(coordinator, f"interface_{interface}_{direction}")
         self._interface = interface
-        _, self._key, label = DIRECTIONS[direction]
-        self._attr_name = f"{interface} {label}"
+        _, self._key = DIRECTIONS[direction]
+        self._attr_translation_key = f"interface_{direction}"
+        self._attr_translation_placeholders = {"interface": interface}
 
     @property
     def available(self) -> bool:

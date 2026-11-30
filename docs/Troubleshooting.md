@@ -2,6 +2,20 @@
 
 Start with the log: **Settings → System → Logs**, search for `truenas_apps`.
 
+## Debug logging and diagnostics
+
+In normal running the integration logs nothing but warnings about real problems (and one line when they clear). For
+more detail, open **Settings → Devices & services → TrueNAS Apps**, choose **⋮ → Enable debug logging**, reproduce
+the problem, then **Disable debug logging**: Home Assistant offers the log as a download.
+
+**⋮ → Download diagnostics** on the same page gives a file with the settings and the last data TrueNAS sent. The API
+key, the host, host names, licence and serial details, app notes and app addresses are replaced with
+`**REDACTED**` first, so it's safe to attach to an issue (have a look before you share it anyway).
+
+A value that looks wrong may be Home Assistant rather than the integration: a newly enabled entity shows Unknown for
+about 30 seconds, units can be changed in the entity's settings, and an update only takes effect after the restart
+Home Assistant offers. [How the Numbers Work](How-the-Numbers-Work.md) says where each value comes from.
+
 ## Setup says "Cannot connect to TrueNAS"
 
 - Check the host. Use just the name or IP (`truenas.local`, `192.168.1.10`), with `:port` if needed. No `https://`.
@@ -16,7 +30,7 @@ Out of the box TrueNAS uses a self-signed certificate, which always fails this c
 - install a certificate Home Assistant trusts on TrueNAS (for example from Let's Encrypt, in TrueNAS under
   **Credentials → Certificates**) and enter the name on that certificate as the host, or
 - turn **Verify SSL certificate** off to connect anyway. The connection stays encrypted, but Home Assistant can't
-  tell whether it's really talking to your TrueNAS; see [Privacy and Security](Privacy-and-Security.md#verify-ssl-certificate).
+  tell whether it's really talking to your TrueNAS; see [Settings](Settings.md#verify-ssl-certificate).
 
 ## Setup says the host is invalid
 
@@ -82,5 +96,5 @@ error, once, and logs again when it works.
 
 ## Still stuck
 
-[Open an issue](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps/issues/new/choose) with your versions and the log
-lines. Remove your API key and anything private first.
+[Open an issue](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps/issues/new/choose) with your versions, the log
+lines and, if you can, the diagnostics file. Remove your API key and anything private from logs first.
