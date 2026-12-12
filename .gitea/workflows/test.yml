@@ -37,7 +37,7 @@ jobs:
     # Home Assistant 2026.11 runs on Python 3.14 and supports nothing older, so that's what the tests run on
     runs-on: ubuntu-latest
     container:
-      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043 # 3.14-trixie
+      image: python:3.14-trixie@sha256:66092eb6ee511638a8923191cfb9e508740ab7c40c2b38e34e00d3b890ff2947 # 3.14-trixie
     steps:
       # The only step that can't be a script in scripts/: the scripts arrive with the code it fetches.
       - name: Get the code

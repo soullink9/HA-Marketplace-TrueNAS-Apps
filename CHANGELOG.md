@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.12
+
+Dependency update. Nothing changes in how TrueNAS Apps works.
+
+### Repository
+
+- CI moves to the latest pinned versions: the Gitea image `python:3.14-trixie` to its current digest (Python
+  3.14.11, which carries upstream security fixes for cookie handling, archive extraction, IMAP and XML parsing via a
+  newer libexpat, plus Debian trixie's latest security updates), and ruff 0.17.6 to 0.17.7 by its wheel hashes
+  (`requirements-ci.txt`). The GitHub actions (`actions/checkout` v7.0.1, `actions/setup-python` v7.1.0, hassfest,
+  the HACS action) were already at their latest.
+
 ## 2026.11.29
 
 Versions are now dates. This release is newer than 1.5.0 and the Marketplace offers it as the usual update. Entities,
