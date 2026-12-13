@@ -88,11 +88,18 @@ jobs:
           TAG: ${{ matrix.tag }}
         run: python3 scripts/release_notes.py "$TAG" "$GITHUB_REPOSITORY" notes.md >> "$GITHUB_OUTPUT"
 
-      - name: Install the pinned ruff
-        run: "python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt"
+      # Each release is checked with the scripts in its own tag. Tags from before 2026.12.13 have no install script
+      # and only need ruff; their check.sh reads the 90 as days of simulated polling, and newer ones ignore it.
+      - name: Install what the tag's checks need (pinned, from PyPI)
+        run: |
+          if [ -f scripts/install_test_requirements.sh ]; then
+            scripts/install_test_requirements.sh
+          else
+            python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
+          fi
 
       # The asset keeps the same name in every release: .../releases/latest/download/truenas_apps.zip relies on it.
-      - name: Lint, format, tests (90 simulated days), and build and check the zip
+      - name: Lint, format, types, tests, and build and check the zip
         run: scripts/check.sh 90
 
       - name: Publish

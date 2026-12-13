@@ -14,6 +14,10 @@ PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
 # the meaning of an identifier, such as spaces, "/" or control characters.
 APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}")
 
+# The shape of TrueNAS's system.host_id: a SHA-256 hex digest of /etc/hostid. It never changes for a machine, so it
+# is the config entry's unique ID.
+HOST_ID = re.compile(r"[0-9a-f]{64}")
+
 # Largest websocket frame accepted from TrueNAS. app.query with many apps (their metadata included) is the biggest
 # reply, well under this; anything larger is refused instead of being read into memory.
 MAX_FRAME = 4 * 1024 * 1024

@@ -1,15 +1,17 @@
 """Base classes shared by the entity platforms."""
 
 from collections.abc import Callable
+from typing import Literal
 
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
+from .coordinator import Record, TrueNASConfigEntry, TrueNASCoordinator
 
 
 class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator]):
@@ -57,25 +59,25 @@ class AppEntity(TrueNASEntity):
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device_id)}, name=app, manufacturer="TrueNAS")
 
     @property
-    def app(self) -> dict:
+    def app(self) -> Record:
         """The latest app.query record for this app."""
-        return self.coordinator.data["apps"][self._app]
+        return self.coordinator.data.apps[self._app]
 
     @property
     def available(self) -> bool:
         """Unavailable while the poll is failing or after the app was removed from TrueNAS."""
-        return super().available and self._app in self.coordinator.data["apps"]
+        return super().available and self._app in self.coordinator.data.apps
 
 
 def add_per_item(
     entry: TrueNASConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
-    factory: Callable[[TrueNASCoordinator, str], CoordinatorEntity],
-    kind: str = "apps",
+    factory: Callable[[TrueNASCoordinator, str], Entity],
+    kind: Literal["apps", "pools", "interfaces"] = "apps",
 ) -> None:
     """Create ``factory(coordinator, name)`` for every app (or pool) now and for any that show up later.
 
-    ``kind`` is the key in the coordinator data to follow: "apps", "pools" or "interfaces".
+    ``kind`` is the part of the coordinator data to follow: "apps", "pools" or "interfaces".
     """
     coordinator = entry.runtime_data
     known: set[str] = set()
@@ -83,9 +85,15 @@ def add_per_item(
     @callback
     def _add_new() -> None:
         """Add entities for apps or pools that don't have them yet (called at set-up and after every poll)."""
-        new = set(coordinator.data[kind]) - known
+        current = set(getattr(coordinator.data, kind))
+        if kind != "interfaces" and coordinator.last_update_success:
+            # An app or pool that is gone has its device or sensor deleted (__init__._remove_stale), so forget it:
+            # if it comes back, it gets new entities. Interfaces are left alone, because they vanish whenever a
+            # reporting sample is missing, and their sensors just show unavailable then.
+            known.intersection_update(current)
+        new = current - known
         known.update(new)
-        async_add_entities([factory(coordinator, name) for name in new])
+        async_add_entities([factory(coordinator, name) for name in sorted(new)])
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))  # re-check after every poll

@@ -9,7 +9,7 @@ connection.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Mapping
 from contextlib import asynccontextmanager
 import errno
 import logging
@@ -21,7 +21,7 @@ from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CALL_TIMEOUT, MAX_FRAME, POLL_TIMEOUT
+from .const import CALL_TIMEOUT, MAX_FRAME
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ class Connection:
         elif frame.get("method") == "notify_unsubscribed":  # the event source stopped, maybe with an error
             inbox.append(("end", params.get("error")))
 
-    async def __call__(self, method: str, params: list | None = None) -> Any:
+    async def __call__(self, method: str, params: list[Any] | None = None) -> Any:
         """Send one request and return its result."""
         self._msg_id += 1
         msg_id = self._msg_id
@@ -110,7 +110,7 @@ class Connection:
             raise TrueNASError.from_reply(reply["error"])
         return reply.get("result")
 
-    async def events(self, name: str, *, limit: int, wait: float, idle: float | None = None) -> list:
+    async def events(self, name: str, *, limit: int, wait: float, idle: float | None = None) -> list[Any]:
         """Subscribe to the event source ``name``, collect up to ``limit`` events, then unsubscribe.
 
         Waits at most ``wait`` seconds in all, and once something has arrived, at most ``idle`` seconds for the next
@@ -120,7 +120,7 @@ class Connection:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + wait
         inbox = self._inbox[name] = []  # listen before subscribing, so nothing that arrives early is lost
-        found: list = []
+        found: list[Any] = []
         try:
             subscription = await self(CORE_SUBSCRIBE, [name])
             while len(found) < limit:
@@ -149,7 +149,7 @@ class Connection:
 
 
 @asynccontextmanager
-async def connect(hass: HomeAssistant, data: dict) -> AsyncIterator[Connection]:
+async def connect(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncIterator[Connection]:
     """Open the websocket, log in, and yield a ``Connection`` (call it as ``await call(method, params)``).
 
     Raises PermissionError for a rejected API key, aiohttp.ClientError for network
@@ -196,9 +196,3 @@ def clean_text(text: str, limit: int = 500) -> str:
     text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf") else c for c in text)
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
-async def rpc(hass: HomeAssistant, data: dict, method: str, params: list | None = None) -> Any:
-    """Connect, make one call, disconnect. Used by the setup form to test credentials."""
-    async with asyncio.timeout(POLL_TIMEOUT), connect(hass, data) as call:
-        return await call(method, params)

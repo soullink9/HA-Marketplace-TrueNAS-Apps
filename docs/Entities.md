@@ -9,12 +9,12 @@ Each app (not each container) is a Home Assistant device named after the app.
 | Entity | Example id | What it does |
 |---|---|---|
 | Switch | `switch.plex` | On while the app is running or starting up. Turn off to stop it; turn on to start it. |
-| Status sensor | `sensor.plex_status` | `running`, `stopped`, `crashed`, `deploying` or `stopping`. |
+| Status sensor | `sensor.plex_status` | `running`, `stopped`, `crashed`, `deploying` or `stopping` (an enum sensor, so automations can pick a state from a list; a state TrueNAS adds later shows as Unknown). |
 | CPU usage | `sensor.plex_cpu_usage` | Percent of the **whole system's** CPU the app's containers use (100 % = every core busy), the figure TrueNAS's Apps page shows. |
 | Memory usage | `sensor.plex_memory_usage` | Memory used by all of the app's containers together (shown in MiB; change the unit in the entity's settings). |
-| Network received / sent | `sensor.plex_network_received`, `sensor.plex_network_sent` | The app's traffic per second, all of its container networks added up (shown in KiB/s). |
+| Network received / sent | `sensor.plex_network_received`, `sensor.plex_network_sent` | The app's traffic per second, all of its container networks added up (shown in KiB/s). **Off by default**: enable them in the entity's settings. |
 | Restart button | `button.plex_restart` | Stops the app and starts it again. If the app is already stopped it only starts it. |
-| Force recreate button | `button.plex_force_recreate` | Asks TrueNAS to redeploy the app, which rebuilds its containers from scratch. |
+| Force recreate button | `button.plex_force_recreate` | Asks TrueNAS to redeploy the app, which rebuilds its containers from scratch. Listed under the device's **Configuration** section, and left off auto-generated dashboards, since it's a maintenance action. |
 | Update | `update.plex` | On when TrueNAS says an update is available. Shows in Settings → Updates with the app's own icon. |
 
 (Exact ids depend on your app names.) Names, icons and units follow Home Assistant's usual rules: change any of them
@@ -77,7 +77,7 @@ codes and control characters are removed, and very long lines are cut at 2,000 c
 ### Controls run in the background
 
 Pressing a button or flipping a switch starts a TrueNAS job and returns straight away. The update entity shows
-"in progress" until TrueNAS finishes. Things to know:
+"in progress" until TrueNAS finishes (with no percentage: TrueNAS's job progress isn't read). Things to know:
 
 - Only **one action per app at a time**. A second press while one is running shows an error ("another action is still running").
 - If a job fails, Home Assistant creates a **persistent notification** with TrueNAS's error. It clears itself after the next success.
@@ -113,7 +113,7 @@ and taking a backup. If you press **Install** on this entity, Home Assistant sho
 ## When things go wrong
 
 - If TrueNAS can't be reached, all entities become **unavailable** and the integration retries every minute.
-- If an app disappears from TrueNAS, its entities become unavailable (see [Installation](Installation.md) to delete them).
+- If an app disappears from TrueNAS, its device and entities are removed after the next successful poll; a pool's sensor likewise. If it comes back, it gets new entities (with no history from before). Nothing is removed while TrueNAS can't be reached.
 - If the API key isn't allowed to read update or system information, or usage figures, only the matching entities are unavailable.
 
 See [Troubleshooting](Troubleshooting.md), and [How the Numbers Work](How-the-Numbers-Work.md) for where each value comes from.

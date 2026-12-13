@@ -1,8 +1,9 @@
-"""A fake TrueNAS and a virtual clock, so months of polling run in seconds.
+"""A fake TrueNAS that speaks the JSON-RPC websocket API the integration uses, and can be told to misbehave.
 
-``Server`` answers the same JSON-RPC calls the integration makes and can be told to misbehave
-(drop connections, send garbage, reject the key, hang). ``clock`` is a virtual clock:
-``asyncio.sleep`` is replaced so sleeping only moves ``clock.now`` forward.
+``Server`` answers the same calls TrueNAS does (drop connections, send garbage, reject the key, hang, fail jobs).
+``Session`` stands in for the aiohttp session Home Assistant hands the integration (conftest.py patches it in), so
+nothing ever touches the network. Jobs finish after ``job_checks`` polls of ``core.get_jobs`` rather than after a
+time, so tests never wait.
 """
 
 import asyncio
@@ -10,34 +11,13 @@ import collections
 import copy
 import json
 import random
+import ssl
+from types import SimpleNamespace
 
-import aiohttp  # the stand-in from tests/stubs
+import aiohttp
 
-
-class Clock:
-    """Virtual time in seconds. ``limit`` stops runaway loops."""
-
-    now = 0.0
-    limit = float("inf")
-
-
-clock = Clock()
-real_sleep = asyncio.sleep
-
-
-class StopSim(BaseException):
-    """Raised when something sleeps past ``clock.limit``."""
-
-
-async def virtual_sleep(delay, *args, **kwargs):
-    """Replacement for asyncio.sleep: advance the clock, but still let other tasks run."""
-    clock.now += delay
-    if clock.now > clock.limit:
-        raise StopSim()
-    await real_sleep(0)
-
-
-asyncio.sleep = virtual_sleep
+# What system.host_id answers: a SHA-256 hex digest, as on a real TrueNAS.
+HOST_ID = "5f2b" + "0" * 56 + "c0de"
 
 
 def new_app(name, **extra):
@@ -76,12 +56,12 @@ class Server:
         self.p_conn_fail = self.p_close = self.p_error = self.p_notify = self.p_badjson = self.p_job_fail = 0.0
         self.self_signed = False  # a verified connection fails with a certificate error
         self.hang_connect = False  # connections never complete
-        self.hang_forever = False  # ...and never even time out by themselves
+        self.host_id = HOST_ID
         self.stats_mode = "ok"  # ok | silent (no events) | error (the event source fails) | garbage
         self.logs = [f"line {i}\n" for i in range(1, 251)]  # every container's log
         self.subscriptions = 0  # live subscriptions, across connections
         self.job_mode = "ok"  # ok | fail | stuck | pruned | fail_if_stopped | wrong_job
-        self.job_secs = 20
+        self.job_checks = 2  # core.get_jobs polls before a job finishes
         self.jobs = {}
         self.next_job = 1
         self.counts = collections.Counter()
@@ -98,7 +78,7 @@ class Server:
 
     # --- jobs ---
     def _job_state(self, job):
-        if self.job_mode == "stuck" or clock.now < job["t0"] + self.job_secs:
+        if self.job_mode == "stuck" or job["checks"] < self.job_checks:
             return "RUNNING"
         return "FAILED" if job["fail"] else "SUCCESS"
 
@@ -152,6 +132,8 @@ class Server:
         self.settle()
         if method == "app.query":
             result = [dict(a) for a in self.apps.values()]
+            if params:  # a filter such as [["name", "=", "plex"]]
+                result = [a for a in result if all(a.get(k) == v for k, _, v in params[0])]
         elif method == "pool.query":
             result = [dict(p) for p in self.pools.values()]
         elif method == "system.version_short":
@@ -163,6 +145,8 @@ class Server:
             result = {"hostname": "thevault", "version": "TrueNAS-25.10.7", "codename": "Goldeye", "license": None}
         elif method == "truenas.is_ix_hardware":
             result = False
+        elif method == "system.host_id":
+            result = self.host_id
         elif method in ("app.start", "app.stop", "app.redeploy", "app.upgrade"):
             app = self.apps.get(params[0])
             if app is None:
@@ -173,7 +157,7 @@ class Server:
                 or self.rng.random() < self.p_job_fail
                 or (self.job_mode == "fail_if_stopped" and method == "app.stop" and app["state"] == "STOPPED")
             )
-            self.jobs[job_id] = {"t0": clock.now, "method": method, "app": params[0], "fail": fail}
+            self.jobs[job_id] = {"checks": 0, "method": method, "app": params[0], "fail": fail}
             app["state"] = "DEPLOYING"
             self.counts["jobs_started"] += 1
             return ok(job_id)
@@ -192,6 +176,8 @@ class Server:
             job_id = params[0][0][2]
             job = self.jobs.get(job_id)
             self.counts["get_jobs"] += 1
+            if job is not None:
+                job["checks"] += 1
             if job is None or (self.job_mode == "pruned" and self._job_state(job) != "RUNNING"):
                 result = []
             elif self.job_mode == "wrong_job":  # some other job's record
@@ -288,18 +274,16 @@ class _Connection:
         self.server, self.verify_ssl = server, verify_ssl
 
     async def __aenter__(self):
-        await real_sleep(0)
+        await asyncio.sleep(0)
         s = self.server
         s.counts["connect"] += 1
         if not s.up or s.rng.random() < s.p_conn_fail:
-            raise aiohttp.ClientConnectorError("down")
+            raise aiohttp.ClientConnectionError("Cannot connect to host")
         if s.self_signed and self.verify_ssl:
-            raise aiohttp.ClientConnectorCertificateError("self-signed certificate")
+            key = SimpleNamespace(host="nas", port=443, ssl=True)
+            raise aiohttp.ClientConnectorCertificateError(key, ssl.SSLCertVerificationError("self-signed"))
         if s.hang_connect:
-            if s.hang_forever:
-                await asyncio.Event().wait()
-            await virtual_sleep(300)  # aiohttp's default total timeout is 5 minutes
-            raise TimeoutError
+            await asyncio.Event().wait()  # until the caller's timeout cancels it
         s.open += 1
         s.max_open = max(s.max_open, s.open)
         self.ws = _Socket(s)
@@ -339,9 +323,8 @@ class _Socket:
         self.after.clear()
 
     async def receive_json(self, timeout=None):
-        await real_sleep(0)  # real sockets yield to the event loop
-        if not self.queue:  # nothing more is coming: wait out the timeout, as aiohttp would
-            await virtual_sleep(timeout or 300)
+        await asyncio.sleep(0)  # real sockets yield to the event loop
+        if not self.queue:  # nothing more is coming: aiohttp would wait out the timeout, then raise this
             raise TimeoutError
         item = self.queue.popleft()
         if item == "CLOSE":
@@ -352,11 +335,11 @@ class _Socket:
 
 
 class Session:
-    """Stands in for the aiohttp client session Home Assistant hands out."""
+    """Stands in for the aiohttp client session Home Assistant hands out (with or without certificate checks)."""
 
-    def __init__(self, server):
+    def __init__(self, server, verify_ssl):
         self.server = server
-        self.verify_ssl = False  # set by the async_get_clientsession stand-in
+        self.verify_ssl = verify_ssl
 
     def ws_connect(self, url, **kwargs):
         return self.server.ws_connect(url, verify_ssl=self.verify_ssl, **kwargs)

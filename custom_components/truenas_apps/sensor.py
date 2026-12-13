@@ -1,5 +1,6 @@
 """Sensors: each app's status and usage, pool usage, and the TrueNAS system's own CPU, memory and network."""
 
+from collections.abc import Callable
 import math
 from typing import Any
 
@@ -8,8 +9,11 @@ from homeassistant.const import PERCENTAGE, UnitOfDataRate, UnitOfInformation
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
+from .coordinator import Record, TrueNASConfigEntry, TrueNASCoordinator
 from .entity import AppEntity, SystemEntity, add_per_item
+
+# The app states TrueNAS reports (app.query "state"), lower-cased; their display names are in translations.
+APP_STATES = ["running", "deploying", "stopping", "stopped", "crashed"]
 
 # Network directions: (key in TrueNAS's app.stats, key in its reporting.realtime). The names are in translations.
 DIRECTIONS = {"rx": ("rx_bytes", "received_bytes_rate"), "tx": ("tx_bytes", "sent_bytes_rate")}
@@ -25,12 +29,19 @@ async def async_setup_entry(
     for factory in (AppStatus, AppCpu, AppMemory):
         add_per_item(entry, async_add_entities, factory)
     for direction in DIRECTIONS:
-        add_per_item(entry, async_add_entities, lambda c, app, d=direction: AppNetwork(c, app, d))
-        add_per_item(entry, async_add_entities, lambda c, name, d=direction: InterfaceRate(c, name, d), "interfaces")
+        add_per_item(entry, async_add_entities, _per_direction(AppNetwork, direction))
+        add_per_item(entry, async_add_entities, _per_direction(InterfaceRate, direction), "interfaces")
     add_per_item(entry, async_add_entities, PoolUsage, "pools")
     coordinator = entry.runtime_data
     system = (SystemCpu, SystemMemoryUsage, SystemMemoryUsed, ZfsCache)
     async_add_entities([sensor(coordinator) for sensor in system])
+
+
+def _per_direction[T](
+    cls: Callable[[TrueNASCoordinator, str, str], T], direction: str
+) -> Callable[[TrueNASCoordinator, str], T]:
+    """A factory for ``add_per_item`` that makes ``cls``'s sensor for one network direction ("rx" or "tx")."""
+    return lambda coordinator, name: cls(coordinator, name, direction)
 
 
 def number(value: Any) -> float | None:
@@ -39,13 +50,15 @@ def number(value: Any) -> float | None:
         return None
     if not math.isfinite(value):
         return None
-    return value
+    return float(value)
 
 
 class AppStatus(AppEntity, SensorEntity):
-    """The app's state as text: running, stopped, crashed, deploying or stopping."""
+    """The app's state: running, deploying, stopping, stopped or crashed (an enum, so automations can pick one)."""
 
     _attr_translation_key = "status"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = APP_STATES
 
     def __init__(self, coordinator: TrueNASCoordinator, app: str) -> None:
         """Create the status sensor for ``app``."""
@@ -53,9 +66,10 @@ class AppStatus(AppEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        """TrueNAS reports e.g. "RUNNING"; Home Assistant states are lower case. Anything but text is unknown."""
+        """TrueNAS reports e.g. "RUNNING"; Home Assistant states are lower case. A state not in the list is unknown."""
         state = self.app.get("state")
-        return state.lower() if isinstance(state, str) else None
+        value = state.lower() if isinstance(state, str) else None
+        return value if value in APP_STATES else None
 
 
 class AppUsage(AppEntity, SensorEntity):
@@ -68,14 +82,14 @@ class AppUsage(AppEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
-    def stats(self) -> dict:
-        """This app's ``app.stats`` record (only read while available)."""
-        return self.coordinator.data["app_stats"][self._app]
+    def stats(self) -> Record:
+        """This app's ``app.stats`` record (only read while available, so it exists)."""
+        return (self.coordinator.data.app_stats or {})[self._app]
 
     @property
     def available(self) -> bool:
         """Available while the last poll got a sample that includes this app."""
-        app_stats = self.coordinator.data["app_stats"] if super().available else None
+        app_stats = self.coordinator.data.app_stats if super().available else None
         return app_stats is not None and self._app in app_stats
 
 
@@ -116,12 +130,17 @@ class AppMemory(AppUsage):
 
 
 class AppNetwork(AppUsage):
-    """The app's network traffic in one direction, summed over its container networks."""
+    """The app's network traffic in one direction, summed over its container networks.
+
+    Off by default: two per app add up quickly, and most people never chart them. Enabling one costs nothing extra,
+    since the poll reads the same sample either way.
+    """
 
     _attr_device_class = SensorDeviceClass.DATA_RATE
     _attr_native_unit_of_measurement = UnitOfDataRate.BYTES_PER_SECOND
     _attr_suggested_unit_of_measurement = UnitOfDataRate.KIBIBYTES_PER_SECOND
     _attr_suggested_display_precision = 1
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: TrueNASCoordinator, app: str, direction: str) -> None:
         """Create the ``direction`` ("rx" or "tx", see ``DIRECTIONS``) traffic sensor for ``app``."""
@@ -156,12 +175,12 @@ class PoolUsage(SystemEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Unavailable while polling fails or after the pool was removed."""
-        return super().available and self._pool in self.coordinator.data["pools"]
+        return super().available and self._pool in self.coordinator.data.pools
 
     @property
     def native_value(self) -> float | None:
         """Allocated space as a percentage of the pool size (None if TrueNAS gave no numbers)."""
-        pool = self.coordinator.data["pools"][self._pool]
+        pool = self.coordinator.data.pools[self._pool]
         size, used = number(pool.get("size")), number(pool.get("allocated"))
         if not size or used is None:
             return None
@@ -176,15 +195,15 @@ class SystemUsage(SystemEntity, SensorEntity):
 
     _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def section(self, name: str) -> dict:
+    def section(self, name: str) -> Record:
         """One part of the sample (``cpu``, ``memory``), or {} if TrueNAS left it out."""
-        found = self.coordinator.data["system_stats"].get(name)
+        found = (self.coordinator.data.system_stats or {}).get(name)
         return found if isinstance(found, dict) else {}
 
     @property
     def available(self) -> bool:
         """Available while the last poll got a sample."""
-        return super().available and self.coordinator.data["system_stats"] is not None
+        return super().available and self.coordinator.data.system_stats is not None
 
 
 class SystemCpu(SystemUsage):
@@ -294,9 +313,9 @@ class InterfaceRate(SystemEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Unavailable without a sample, or after the interface was removed."""
-        return super().available and self._interface in self.coordinator.data["interfaces"]
+        return super().available and self._interface in self.coordinator.data.interfaces
 
     @property
     def native_value(self) -> float | None:
         """Bytes per second (0 while the link is down)."""
-        return number(self.coordinator.data["interfaces"][self._interface].get(self._key))
+        return number(self.coordinator.data.interfaces[self._interface].get(self._key))

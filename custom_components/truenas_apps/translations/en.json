@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name} ({host})",
     "step": {
       "user": {
         "title": "TrueNAS Apps",
@@ -48,13 +49,25 @@
       "cert_failed": "TrueNAS's certificate couldn't be verified. TrueNAS uses a self-signed certificate unless you installed your own: install a certificate Home Assistant trusts (and use the name on it as the host), or turn off \"Verify SSL certificate\" to connect anyway. With it off, the connection is still encrypted, but a device on your network could pose as TrueNAS and capture the API key."
     },
     "abort": {
-      "already_configured": "This TrueNAS is already configured"
+      "already_configured": "This TrueNAS is already configured",
+      "already_in_progress": "This TrueNAS is already being set up",
+      "cannot_connect": "Cannot connect to TrueNAS",
+      "reauth_successful": "The new API key works. TrueNAS Apps is polling again.",
+      "reconfigure_successful": "Saved. TrueNAS Apps reloaded with the new settings.",
+      "wrong_device": "That's a different TrueNAS from the one this entry was set up for. To add another TrueNAS, use Add integration instead."
     }
   },
   "entity": {
     "sensor": {
       "status": {
-        "name": "Status"
+        "name": "Status",
+        "state": {
+          "running": "Running",
+          "deploying": "Deploying",
+          "stopping": "Stopping",
+          "stopped": "Stopped",
+          "crashed": "Crashed"
+        }
       },
       "cpu": {
         "name": "CPU usage"
@@ -132,6 +145,12 @@
     },
     "not_an_app": {
       "message": "Choose the device of a TrueNAS app (the TrueNAS device itself has no logs)."
+    }
+  },
+  "issues": {
+    "verify_ssl_off": {
+      "title": "SSL certificate verification is off for TrueNAS {host}",
+      "description": "Home Assistant connects to TrueNAS {host} without checking its certificate. The connection is still encrypted, but a device on your network could pose as TrueNAS and capture the API key, which can control your apps.\n\nTo fix it, install a certificate on TrueNAS that Home Assistant trusts (for example from Let's Encrypt, under Credentials → Certificates), then open Settings → Devices & services → TrueNAS Apps → ⋮ → Reconfigure, enter the name on the certificate as the host and turn on \"Verify SSL certificate\". This notice goes away by itself once verification is on.\n\nIf you accept the risk, you can ignore this repair."
     }
   },
   "services": {

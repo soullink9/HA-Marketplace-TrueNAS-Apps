@@ -80,11 +80,11 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Install the pinned ruff (from PyPI)
-        run: "python3 -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-ci.txt"
+      - name: Install ruff, Home Assistant and the test tools, all pinned (from PyPI)
+        run: scripts/install_test_requirements.sh
 
-      - name: Lint, format, tests (90 simulated days), and build and check the zip
-        run: scripts/check.sh 90
+      - name: Lint, format, types, tests with coverage, and build and check the zip
+        run: scripts/check.sh
 
       - name: Publish on Gitea
         env:

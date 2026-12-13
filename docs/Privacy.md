@@ -8,13 +8,22 @@ or update check of its own.
 | Sent to | What is sent | Why | How often |
 |---|---|---|---|
 | Your TrueNAS (`wss://<host>/api/current`) | The API key (`auth.login_with_api_key`) | To log in | Once per connection |
-| Your TrueNAS | Requests for apps (`app.query`), pools (`pool.query`), the version (`system.version_short`), the update status (`update.status`), system information (`webui.main.dashboard.sys_info`, `truenas.is_ix_hardware`), and one sample each of app and system usage (`app.stats`, `reporting.realtime`) | To keep the entities up to date | Once a minute |
+| Your TrueNAS | Requests for apps (`app.query`), pools (`pool.query`), the version (`system.version_short`), the update status (`update.status`), system information (`webui.main.dashboard.sys_info`, `truenas.is_ix_hardware`), the machine ID (`system.host_id`), and one sample each of app and system usage (`app.stats`, `reporting.realtime`) | To keep the entities up to date, and to recognise the same TrueNAS under another address | Once a minute |
+| Your TrueNAS | The API key, then `app.query` and `system.host_id` | To test what you typed on the setup or Reconfigure form | When you submit the form |
 | Your TrueNAS | The app's name and the action (`app.start`, `app.stop`, `app.redeploy`, `app.upgrade`), then checks on that job (`core.get_jobs`) | To run a switch, button or Install you pressed | Only when you use one |
 | Your TrueNAS | The app's name, a container and how many lines (`app.container_log_follow`) | To answer a **Get app logs** action | Only when the action runs |
 
 Home Assistant itself may fetch each app's icon (the address TrueNAS gives for it, usually on the TrueNAS catalog's
 servers) to show on the app's update entity; that's Home Assistant showing a picture, not the integration sending
 anything. Nothing the integration sends contains a location.
+
+**Discovery only listens.** Newer TrueNAS releases announce their API on the local network (mDNS,
+`_truenas-api._tcp`). Home Assistant's own zeroconf integration hears that and offers to set TrueNAS Apps up; the
+integration sends nothing until you enter an API key and press Submit.
+
+TrueNAS's machine ID (`system.host_id`, a hash of the machine's `/etc/hostid`) is stored as the config entry's unique
+ID, which stays in Home Assistant, and is taken out of the diagnostics download along with the host, serials, host
+names, app notes and addresses.
 
 ## Telemetry
 
@@ -26,7 +35,8 @@ None, anywhere: not in the integration, its tests, its CI or the tools they use.
 | GitHub CLI (`gh`), used by the GitHub release workflow | Telemetry on by default; turned off with `GH_TELEMETRY` and `DO_NOT_TRACK` |
 | `actions/checkout` on pull requests to a public repository | Sends GitHub a "stale merge" report that can't be switched off, so the workflows that run on pull requests fetch the code with plain `git` instead; `actions/checkout` is used only by the release workflow |
 | hassfest, the HACS action, `actions/setup-python`, ruff | Checked: no telemetry |
-| pip installing ruff from PyPI | pip's User-Agent (operating system, Python version) feeds PyPI's public download statistics. That is PyPI's server log, not code in this project, and it can't be switched off |
+| Test tools: Home Assistant, `pytest-homeassistant-custom-component` and the pytest plugins it uses, mypy (`requirements_test.txt`) | Checked: no telemetry. The tests run with network access blocked (pytest-socket), and Home Assistant's opt-in analytics integration is never loaded |
+| pip installing ruff and the test tools from PyPI | pip's User-Agent (operating system, Python version) feeds PyPI's public download statistics. That is PyPI's server log, not code in this project, and it can't be switched off |
 
 The integration has no Python dependencies of its own (`"requirements": []`).
 

@@ -9,17 +9,19 @@ we subscribe asking for the last N lines, collect them until they stop arriving,
 import asyncio
 import json
 import re
-from typing import Any
+from typing import Any, cast
 import unicodedata
 
 from aiohttp import ClientError
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util.json import JsonObjectType, JsonValueType
 import probatio as pb
 
 from .api import TrueNASError, clean_text, connect
 from .const import DOMAIN, LOG_IDLE, LOG_LINE_LIMIT, LOG_WAIT, MAX_LOG_LINES, POLL_TIMEOUT
+from .coordinator import Record, TrueNASConfigEntry
 
 GET_LOGS = "get_logs"
 SCHEMA = pb.Schema(
@@ -82,17 +84,23 @@ async def get_logs(call: ServiceCall) -> ServiceResponse:
         raise _error(
             HomeAssistantError, "logs_failed", app=app, error=clean_text(str(err) or type(err).__name__)
         ) from err
-    return {"app": app, "containers": containers}
+    # Each container is a dict of JSON values; the cast only tells the type checker so.
+    return {"app": app, "containers": cast(list[JsonValueType], containers)}
 
 
-def _find_app(hass: HomeAssistant, device_id: str) -> tuple[Any, str]:
+def _find_app(hass: HomeAssistant, device_id: str) -> tuple[TrueNASConfigEntry, str]:
     """The loaded config entry and app name behind one of our app devices.
 
     Since Home Assistant 2026.11 a device belongs to exactly one config entry (``config_entry_id``).
     """
     device = dr.async_get(hass).async_get(device_id)
     entry = hass.config_entries.async_get_entry(device.config_entry_id) if device is not None else None
-    if entry is not None and entry.domain == DOMAIN and getattr(entry, "runtime_data", None) is not None:
+    if (
+        device is not None
+        and entry is not None
+        and entry.domain == DOMAIN
+        and getattr(entry, "runtime_data", None) is not None
+    ):
         prefix = f"{entry.entry_id}_"
         for domain, ident in device.identifiers:
             if domain == DOMAIN and ident.startswith(prefix):
@@ -100,11 +108,11 @@ def _find_app(hass: HomeAssistant, device_id: str) -> tuple[Any, str]:
     raise _error(ServiceValidationError, "not_an_app")
 
 
-def _containers(record: dict) -> list[dict]:
+def _containers(record: Record) -> list[JsonObjectType]:
     """The app's containers as [{service, id, state}], from ``active_workloads.container_details``."""
     workloads = record.get("active_workloads")
     details = workloads.get("container_details") if isinstance(workloads, dict) else None
-    result = []
+    result: list[JsonObjectType] = []
     for c in details if isinstance(details, list) else []:
         if isinstance(c, dict) and isinstance(c.get("id"), str):
             result.append(
@@ -113,7 +121,7 @@ def _containers(record: dict) -> list[dict]:
     return result
 
 
-def _line(event: Any) -> dict | None:
+def _line(event: Any) -> JsonObjectType | None:
     """One log event as {time, message}: escapes and control characters removed, very long lines cut."""
     if not isinstance(event, dict) or not isinstance(event.get("data"), str):
         return None

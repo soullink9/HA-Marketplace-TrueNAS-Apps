@@ -45,14 +45,27 @@ The key was typed wrong, deleted, or belongs to a user that can't use the API. M
 
 TrueNAS stopped accepting the key. Open the notice (or ⋮ → **Reconfigure**) and enter a new key.
 
+## A repair says "SSL certificate verification is off"
+
+You set up (or reconfigured) TrueNAS with **Verify SSL certificate** off. It works, but a device on your network
+could pose as TrueNAS and capture the API key. Install a certificate Home Assistant trusts on TrueNAS, then
+Reconfigure with the name on the certificate and verification on: the repair goes away by itself. If you accept the
+risk, choose **Ignore** on the repair. See [Settings](Settings.md#verify-ssl-certificate).
+
+## Reconfigure says "That's a different TrueNAS"
+
+The address you entered leads to another TrueNAS than the one the entry was set up with (they have different
+machine IDs). Check the address. To add a second TrueNAS, use **Add integration** instead.
+
 ## Everything is unavailable
 
 TrueNAS is down, rebooting or unreachable. Entities recover on their own at the next poll after it's back
 (within a minute).
 
-## One app's entities are unavailable
+## An app's device disappeared
 
-The app was removed from TrueNAS. Delete its device in Home Assistant (see [Installation](Installation.md)).
+The app was removed from TrueNAS (or renamed, which TrueNAS does by removing and reinstalling), so Home Assistant
+removed its device at the next poll. A reinstalled app gets new entities; the old ones' history isn't carried over.
 
 ## A button or switch does nothing / "another action is still running"
 
@@ -93,6 +106,18 @@ more rights if you want them.
 If the key is allowed, check the log: when TrueNAS fails one of these for any other reason, the integration logs a
 warning naming the call (`update.status`, `webui.main.dashboard.sys_info` or `truenas.is_ix_hardware`) and TrueNAS's
 error, once, and logs again when it works.
+
+## Known limitations
+
+- **Samples, not averages.** Usage sensors show one sample per minute ([How the Numbers Work](How-the-Numbers-Work.md)).
+- **No progress percentage** for app actions: the update entity shows "in progress" only.
+- **The TrueNAS system update is never installed** from Home Assistant, on purpose ([Entities](Entities.md)).
+- **Discovery needs a TrueNAS release after 25.10.** 25.10 doesn't announce its API, so add it by hand there. A
+  discovered TrueNAS is offered by IP address; if you verify its certificate, change the host to the certificate's name.
+- **Without the read-only admin role** the key can't read TrueNAS's machine ID, so Home Assistant can only tell two
+  entries for the same TrueNAS apart by their address.
+- **Logs** come only from running, deploying or crashed apps, at most 1000 lines per container, and are never stored.
+- **One poll interval** (a minute) for everything; it isn't adjustable ([Settings](Settings.md#fixed-settings)).
 
 ## Still stuck
 

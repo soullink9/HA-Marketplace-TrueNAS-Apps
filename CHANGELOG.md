@@ -1,5 +1,45 @@
 # Changelog
 
+## 2026.12.13
+
+TrueNAS Apps now meets every rule of Home Assistant's integration quality scale up to **Platinum**, and its tests run
+on a real Home Assistant. Entity names and IDs, and every setting, stay as they were.
+
+- **App updates show "in progress".** The update entity of an app now shows that an upgrade (or any other action on
+  the app) is running; Home Assistant had been ignoring it.
+- **Removed apps tidy themselves up.** When an app is deleted in TrueNAS, its device and entities are removed after
+  the next poll, and a removed pool's sensor likewise. Nothing is removed while TrueNAS can't be reached. You can
+  still delete an app's device by hand.
+- **Discovery.** TrueNAS releases after 25.10 announce their API on the network, and Home Assistant then offers to set
+  TrueNAS Apps up with the address filled in. (TrueNAS 25.10 doesn't announce it; add it by hand there.)
+- **One entry per TrueNAS.** The integration reads TrueNAS's permanent machine ID (when the API key may: read-only
+  admin role) and uses it as the entry's unique ID. The same TrueNAS can't be added twice under different addresses,
+  and Reconfigure refuses an address that leads to a different TrueNAS. Existing entries pick their ID up at the
+  first poll after updating.
+- **A repair while SSL verification is off.** Settings → Repairs shows a warning, with how to fix it, while an entry
+  doesn't verify TrueNAS's certificate. It clears itself once verification is on, or you can ignore it.
+- **The app status sensor is an enum** (running, deploying, stopping, stopped, crashed), so automations and the UI
+  offer the states as a list. A state TrueNAS adds in future shows as Unknown rather than as raw text.
+- **New installs:** the per-app **Network received/sent** sensors start disabled (enable them in the entity's
+  settings), and **Force recreate** is listed under the device's Configuration section. Existing entities keep their
+  current settings.
+- The setup forms say when a re-authentication or Reconfigure succeeded, instead of showing a bare message key.
+- The code is fully typed and checked with mypy in strict mode.
+
+### Repository
+
+- **Tests moved to pytest on a real Home Assistant** (2026.12.2) with `pytest-homeassistant-custom-component`,
+  replacing the stand-in Home Assistant and the simulated-days run. 170 tests, 99 % coverage, all of the setup form.
+  The plugin's newest release (0.13.375) still pins Home Assistant 2026.10, so it's installed without its pins and
+  `tests/conftest.py` adapts it in two small ways until a matching release exists.
+- `requirements_test.txt` pins the test tools, now including **mypy 2.4.1** for strict typing.
+  `scripts/install_test_requirements.sh` installs them and ruff, and every workflow that tests calls it;
+  `scripts/check.sh` adds mypy and the coverage checks and no longer takes a number of days.
+- `custom_components/truenas_apps/quality_scale.yaml` records how each quality scale rule is met (or why it's
+  exempt), and the manifest declares `quality_scale: platinum`.
+- Docs: discovery, the machine ID, automatic clean-up, the SSL repair, a Known limitations section, and the new test
+  layout.
+
 ## 2026.12.12
 
 Dependency update. Nothing changes in how TrueNAS Apps works.

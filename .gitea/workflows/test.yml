@@ -1,5 +1,5 @@
-# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests, and building the
-# release zip (scripts/check.sh, the same script GitHub's CI runs).
+# Runs every check on each push and pull request, on your own Gitea runner: lint, strict typing, the tests, and
+# building the release zip (scripts/check.sh, the same script GitHub's CI runs).
 #
 # It uses no actions: actions/checkout, setup-python and the like are downloaded from GitHub, so a GitHub outage
 # would stop every run. Instead each job runs in a plain image from Docker Hub that already has what it needs
@@ -55,8 +55,8 @@ jobs:
           git checkout -q FETCH_HEAD
           git log -1 --format='Testing %h %s'
 
-      - name: Install the pinned ruff (from PyPI)
-        run: "python3 -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-ci.txt"
+      - name: Install ruff, Home Assistant and the test tools, all pinned (from PyPI)
+        run: scripts/install_test_requirements.sh
 
-      - name: Lint, format, tests (30 simulated days), and build and check the zip
-        run: scripts/check.sh 30
+      - name: Lint, format, types, tests with coverage, and build and check the zip
+        run: scripts/check.sh

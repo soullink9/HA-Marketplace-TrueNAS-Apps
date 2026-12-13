@@ -18,14 +18,15 @@ Your TrueNAS Docker apps in Home Assistant: see which are running and what they 
 
 - **One device per app** (not per container), with the app's own icon on its update entity.
 - **A status sensor** per app: running, stopped, crashed, deploying or stopping.
-- **CPU, memory and network sensors** per app (received and sent).
+- **CPU, memory and network sensors** per app (received and sent; the network ones are off until you enable them).
 - **Get app logs**, an action that returns an app's latest log lines to scripts and automations. Logs are never stored.
 - **An on/off switch**, plus **Restart** and **Force recreate** buttons, for every app.
 - **App updates** in **Settings → Updates**, with an Install button that upgrades the app.
 - **A TrueNAS device** with a usage sensor for every storage pool, plus CPU, memory, ZFS cache and per-interface network sensors for the system as a whole.
 - **A TrueNAS system update entity** that tells you when an update exists. It cannot install it: updating the operating system should be done in TrueNAS, after a backup.
-- **Tidy clean-up:** apps you remove from TrueNAS can be deleted from Home Assistant's device page.
-- Setup, reconfigure and re-authentication are done entirely in the UI, with no YAML or extra packages. All it needs is an API key you make in TrueNAS.
+- **Tidy clean-up:** apps and pools you remove from TrueNAS disappear from Home Assistant after the next poll, and new ones appear without a restart.
+- Setup, reconfigure and re-authentication are done entirely in the UI, with no YAML or extra packages. All it needs is an API key you make in TrueNAS. Newer TrueNAS releases announce themselves on the network, so Home Assistant offers to set them up.
+- Built to Home Assistant's [integration quality scale](https://www.home-assistant.io/docs/quality_scale/) **Platinum** tier: fully typed and async, tested on a real Home Assistant. [quality_scale.yaml](custom_components/truenas_apps/quality_scale.yaml) shows how each rule is met.
 
 Everything appears on the app devices and the **TrueNAS** device under **Settings → Devices & services → TrueNAS Apps**. The controls really start, stop and upgrade your apps, so think about who can use them in your Home Assistant.
 

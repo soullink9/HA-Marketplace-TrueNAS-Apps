@@ -1,0 +1,30 @@
+# What the tests need (scripts/install_test_requirements.sh installs it; nothing here is needed to run the
+# integration). Pinned exactly. Brings Home Assistant 2026.12.2, the release the integration targets.
+#
+# pytest-homeassistant-custom-component 0.13.375 is the newest release, but it pins Home Assistant 2026.10.4. The
+# tests run on the Home Assistant below instead, so the install script installs the plugin without its own
+# dependencies, and the ones its plugin and the tests use are pinned here at the versions it asks for.
+# tests/conftest.py explains the two small adjustments that needs. When a release for Home Assistant 2026.12 or
+# newer exists, pin it, drop the lines from homeassistant down to the plugin's dependencies, and install normally.
+homeassistant==2026.12.2
+pytest-homeassistant-custom-component==0.13.375
+
+# The plugin's dependencies that it or the tests import (its own pins)
+coverage==7.16.2
+freezegun==1.5.5
+paho-mqtt==2.1.0
+pytest==9.0.3
+pytest-aiohttp==1.1.1
+pytest-asyncio==1.4.0
+pytest-cov==7.1.0
+pytest-freezer==0.4.9
+pytest-socket==0.8.1
+pytest-timeout==2.4.0
+pytest-unordered==0.8.0
+pytest-xdist==3.8.0
+requests-mock==1.12.1
+respx==0.23.1
+syrupy==6.1.1
+
+# Strict type checking of the integration (Home Assistant's Platinum "strict-typing" rule)
+mypy==2.4.1

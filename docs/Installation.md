@@ -43,6 +43,10 @@ worked.
 
 ## 3. Add the integration
 
+TrueNAS releases after 25.10 announce their API on the local network, and Home Assistant then shows **TrueNAS Apps**
+as a discovered integration under **Settings → Devices & services**, with the address filled in: press **Add** and
+continue below. Otherwise add it by hand:
+
 **Settings → Devices & services → Add integration → TrueNAS Apps**, then enter:
 
 - **Host**: the hostname or IP of TrueNAS, with `:port` if you changed the port. No `https://` and no path.
@@ -51,7 +55,9 @@ worked.
 
 [Settings](Settings.md) explains each one, including what to do about TrueNAS's self-signed certificate.
 
-Home Assistant tests the connection before saving, and creates one device per app plus a **TrueNAS** device.
+Home Assistant tests the connection before saving, and creates one device per app plus a **TrueNAS** device. It
+also reads TrueNAS's permanent machine ID (when the key may: it needs the read-only admin role), so the same TrueNAS
+can't be added twice under different addresses, and Reconfigure can't point an entry at a different TrueNAS.
 
 ## Changing settings later
 
@@ -64,8 +70,9 @@ required" notice. Open it and enter the new key. Polling stops until you do, so 
 
 ## Apps you remove from TrueNAS
 
-When you delete an app in TrueNAS, its entities become unavailable. To clear them, open the app's device page and use
-**Delete**. Home Assistant only allows this once the app is really gone from TrueNAS.
+When you delete an app in TrueNAS, Home Assistant removes its device and entities after the next poll (within a
+minute). The same goes for a pool's sensor. Nothing is removed while TrueNAS can't be reached. If the app comes back,
+it gets new entities. You can also delete an app's device yourself from its device page once the app is gone.
 
 ## Updating the integration
 

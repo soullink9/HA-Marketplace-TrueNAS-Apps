@@ -30,7 +30,8 @@ the check, so setup then says "TrueNAS's certificate couldn't be verified".
 
 Turning it **off** still encrypts the connection, but Home Assistant can no longer tell whether it's really talking
 to your TrueNAS: a device on your network that poses as TrueNAS could capture the API key and use it to control your
-apps. While it's off, Home Assistant logs a warning each time the integration starts. [Privacy](Privacy.md#security)
+apps. While it's off, Home Assistant shows a repair under **Settings → Repairs** and logs a warning each time the
+integration starts. [Privacy](Privacy.md#security)
 has more.
 
 Entries set up before version 1.4.0 keep the setting they were saved with (off, unless you changed it): turn it on

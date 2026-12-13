@@ -5,27 +5,27 @@ keeps, how to write commits, and how a release is made. [Development](docs/Devel
 
 ## Checking a change
 
-You need Python 3.14 (what Home Assistant 2026.11 runs on, and what CI uses) and the pinned ruff:
+You need Python 3.14 (what Home Assistant 2026.11 and newer run on, and what CI uses). In a virtual environment:
 
 ```sh
-python3 -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
-scripts/check.sh        # ruff check, ruff format --check, the tests, and building and checking the zip
+python3 -m venv .venv && . .venv/bin/activate
+scripts/install_test_requirements.sh   # ruff (hash-pinned), Home Assistant, pytest and its plugins, mypy
+scripts/check.sh                       # everything below, in order, exactly as every workflow runs it
 ```
 
-`scripts/check.sh` is exactly what every workflow runs. Its parts, for when you want just one:
+Its parts, for when you want just one:
 
-| Command | When |
+| Command | What it checks |
 |---|---|
-| `ruff check` and `ruff format --check` (`ruff format` fixes the formatting) | every change |
-| `python3 tests/test_integration.py` | every change (seconds) |
-| `python3 tests/test_integration.py 90` | before a release (90 simulated days; the release workflows run this) |
-| `python3 tests/test_release.py` | every change: it also checks the workflows and the version agreement |
+| `ruff check` and `ruff format --check` (`ruff format` fixes the formatting) | lint and formatting |
+| `mypy` | strict typing of the integration (settings in `pyproject.toml`) |
+| `pytest --cov` | every test, on a real Home Assistant, with coverage (at least 95 % overall) |
+| `coverage report --include='custom_components/truenas_apps/config_flow.py' --fail-under=100` | the setup form is fully covered |
 | `python3 scripts/build_package.py` | builds `dist/truenas_apps.zip` and checks it installs |
 
-The tests need nothing installed and no real server: they use a fake TrueNAS (`tests/fake_truenas.py`) and small
-stand-ins for Home Assistant (`tests/stubs/`). They can't prove the integration works on a real Home Assistant, so try
-a change on a real instance too. Home Assistant's `hassfest` and the Marketplace's own checks only run on GitHub,
-after a push.
+The tests run a real Home Assistant in the test process (`pytest-homeassistant-custom-component`) against a fake
+TrueNAS (`tests/fake_truenas.py`), with network access blocked, so they need no server and take seconds. Home
+Assistant's `hassfest` and the Marketplace's own checks only run on GitHub, after a push.
 
 ## Standards for every change
 
@@ -46,6 +46,11 @@ after a push.
   `env:` starts with `GH_TELEMETRY: "false"` and `DO_NOT_TRACK: "1"` (checked by `tests/test_release.py`). When you
   add or update a tool, check it for telemetry and turn it off; [Privacy](docs/Privacy.md#telemetry) lists what has
   been checked.
+- **Strictly typed.** `mypy` runs in strict mode on the integration; type every function, and prefer a checked
+  `isinstance` over a `cast`.
+- **The quality scale.** The integration meets Home Assistant's integration quality scale up to Platinum, and
+  `custom_components/truenas_apps/quality_scale.yaml` says how, rule by rule. A change that affects a rule updates
+  that file in the same commit; a test fails if a rule is missing.
 - **Validate everything TrueNAS sends.** Wrong types, NaN and infinity count as missing; one bad record never fails a
   poll; each optional part fails on its own (only its entities go unavailable).
 - **Every request is bounded.** A time limit on every wait, a size limit on every frame.
@@ -63,16 +68,28 @@ after a push.
 ```text
 tests/
   README.md              what each test checks
-  test_integration.py    the real integration against the stand-ins and a fake TrueNAS
+  conftest.py            fixtures: the fake TrueNAS wired in, a config entry, the entry set up
+  fake_truenas.py        the fake TrueNAS, which can be told to misbehave
+  helpers.py             poll(): let a minute pass so the integration polls
+  test_init.py           setup, unload, retries, re-authentication, the SSL repair, unique IDs, stale devices
+  test_config_flow.py    setup, discovery, reconfigure and re-authentication forms, every error, host checking
+  test_sensor.py         every sensor's value, unit and availability, missing and malformed figures
+  test_controls.py       switches, buttons and update entities, their jobs and failures
+  test_services.py       the get_logs action
+  test_coordinator.py    polling through outages, hangs, odd frames and API changes, and the API layer
+  test_diagnostics.py    the diagnostics download, and that nothing private survives
+  test_translations.py   names, icons, error and repair texts resolve, and no URLs in them
+  test_quality_scale.py  quality_scale.yaml lists every rule
   test_release.py        the release scripts, the workflows, the version agreement, the no-telemetry check
-  fake_truenas.py        the fake TrueNAS and a virtual clock
-  translations.py        reads en.json and icons.json the way Home Assistant does
-  stubs/                 stand-ins for Home Assistant and the libraries the integration uses
 ```
 
-Every `test_*.py` is a plain script: run it with `python3` from the repository root, and it exits non-zero if any
-check fails. The tests move to `pytest-homeassistant-custom-component` (a real Home Assistant in the test process)
-once it has a release for Home Assistant 2026.11.
+Set the integration up the way Home Assistant does (the `loaded` fixture), read entities through `hass.states`, and
+fake TrueNAS rather than patching the integration's own functions. Every bug fix adds the situation that caused it.
+
+`requirements_test.txt` pins everything the tests use. `pytest-homeassistant-custom-component` lags Home Assistant:
+its newest release (0.13.375) is built for 2026.10, so the tests install it without its own pins and run on the
+Home Assistant release in `requirements_test.txt`, with two small adjustments described in `tests/conftest.py`. Once
+a matching release exists, pin it, drop those adjustments, and install it normally.
 
 ### The Marketplace
 
@@ -130,8 +147,8 @@ To cut a release:
 What happens next:
 
 - Gitea's **Release** workflow (`.gitea/workflows/release.yml`) checks the tag is a date version that matches
-  `manifest.json` and has a `CHANGELOG.md` section (`scripts/release_notes.py`), runs every check (90 simulated
-  days), builds `truenas_apps.zip` (`scripts/build_package.py`) and publishes the Gitea release, titled
+  `manifest.json` and has a `CHANGELOG.md` section (`scripts/release_notes.py`), runs every check
+  (`scripts/check.sh`), builds `truenas_apps.zip` (`scripts/build_package.py`) and publishes the Gitea release, titled
   `V2026.11.29`, with install steps and that version's changelog section. If anything fails, nothing is published.
   **Actions → Release → Run workflow** with the version does the same and creates the tag itself.
 - The push mirror (set to sync when commits are pushed, as well as on its interval, and to mirror tags) sends the
@@ -147,7 +164,8 @@ root `.md` files is a plain `docs: ...` commit on `main`, with no version bump a
 its version.
 
 **Pinning.** GitHub actions are pinned to a full commit SHA (with the tag or branch in a comment), the Gitea job image
-by digest, and ruff by version and wheel hashes in `requirements-ci.txt`. To update one, look up the new value,
+by digest, ruff by version and wheel hashes in `requirements-ci.txt`, and the test tools (Home Assistant included)
+by exact version in `requirements_test.txt`. To update one, look up the new value,
 check what changed (and that it sends no telemetry), replace every occurrence (`grep -rn` the old value) and ship it
 as a maintenance release.
 

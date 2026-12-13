@@ -2,9 +2,11 @@
 (scripts/build_package.py, scripts/check_package.py), and publishing on Gitea (scripts/publish_gitea_release.py)
 against a fake Gitea server. These run in both release workflows, so a mistake here would stop or spoil a release.
 
-Run:  python3 tests/test_release.py   (Python's standard library only; prints PASS/FAIL per check)
+Run:  pytest tests/test_release.py   (part of the whole suite; these checks need nothing but Python's standard
+library and pytest, not Home Assistant)
 """
 
+from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -17,6 +19,8 @@ import tempfile
 import threading
 import zipfile
 
+import pytest
+
 sys.dont_write_bytecode = True  # keep __pycache__ out of the repository (and out of the zip built below)
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -28,16 +32,20 @@ import release_notes  # noqa: E402
 DOMAIN = "truenas_apps"
 REPO = "soullink9/HA-Marketplace-TrueNAS-Apps"
 ZIP = f"{DOMAIN}.zip"
-FAILURES = []
 TMP = Path(tempfile.mkdtemp())
 VERSION = json.loads((ROOT / "custom_components" / DOMAIN / "manifest.json").read_text())["version"]
 
 
 def check(ok, message):
-    """Print one result and remember failures."""
-    print(("PASS " if ok else "FAIL ") + message)
-    if not ok:
-        FAILURES.append(message)
+    """One check: fails the test with ``message`` (which says what should hold) when ``ok`` is false."""
+    assert ok, message
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _temporary_files() -> Iterator[None]:
+    """Delete the scratch folder once every check here has run."""
+    yield
+    shutil.rmtree(TMP, ignore_errors=True)
 
 
 # --- release_notes.py: the tag must match every version in the project, and the notes give the zip's address ---
@@ -276,7 +284,7 @@ class FakeGitea(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PATCH = do_DELETE = handle_any
 
 
-def test_publish():
+def test_publish(socket_enabled):
     """Create, update, refuse: the Gitea side of a release."""
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeGitea)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -457,8 +465,14 @@ def test_workflows():
         installs = re.findall(r"pip install[^\n]*", text)
         check(
             all("--require-hashes" in line and "requirements-ci.txt" in line for line in installs),
-            f"{name}: installs only the hash-pinned requirements-ci.txt",
+            f"{name}: installs nothing but the hash-pinned requirements-ci.txt by itself",
         )
+        runs_checks = re.search(r"run: scripts/check\.sh", text)
+        if runs_checks:
+            check(
+                "scripts/install_test_requirements.sh" in text[: runs_checks.start()],
+                f"{name}: installs the pinned test requirements (scripts/install_test_requirements.sh) before checking",
+            )
 
 
 def test_minimum_home_assistant_agrees():
@@ -477,22 +491,3 @@ def test_minimum_home_assistant_agrees():
     blueprints = sorted((ROOT / "blueprints").rglob("*.yaml")) if (ROOT / "blueprints").exists() else []
     for path in blueprints:
         check(f'min_version: "{hacs}"' in path.read_text(), f"{path.relative_to(ROOT)}: min_version {hacs}")
-
-
-if __name__ == "__main__":
-    try:
-        test_notes()
-        test_version_format()
-        test_package()
-        test_publish()
-        test_plan()
-        test_no_telemetry()
-        test_workflows()
-        test_minimum_home_assistant_agrees()
-    finally:
-        shutil.rmtree(TMP, ignore_errors=True)
-    print()
-    if FAILURES:
-        print(f"{len(FAILURES)} FAILED")
-        sys.exit(1)
-    print("All checks passed.")

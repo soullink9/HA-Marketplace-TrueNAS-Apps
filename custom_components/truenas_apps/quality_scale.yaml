@@ -1,0 +1,78 @@
+# How this integration meets Home Assistant's integration quality scale (developers.home-assistant.io, "Integration
+# quality scale"), rule by rule, up to Platinum. Same format as Home Assistant's own integrations: "done", or
+# "exempt" with the reason. hassfest only reads this file for integrations in Home Assistant itself, so for this one
+# it is a record kept by hand: update it in the same commit as any change that affects a rule.
+rules:
+  # Bronze
+  action-setup: done # get_logs is registered in async_setup, not per entry
+  appropriate-polling: done # once a minute, one short connection per poll
+  brands: done # brand/icon.png and icon@2x.png
+  common-modules: done # coordinator.py and entity.py
+  config-flow: done # with a data_description for every field
+  config-flow-test-coverage: done # tests/test_config_flow.py, 100 % (checked by scripts/check.sh)
+  dependency-transparency: done # no requirements: Home Assistant's own aiohttp session only
+  docs-actions: done # docs/Entities.md, "App logs: the Get app logs action"
+  docs-high-level-description: done # README.md
+  docs-installation-instructions: done # docs/Installation.md
+  docs-removal-instructions: done # docs/Installation.md, "Removing"
+  entity-event-setup:
+    status: exempt
+    comment: No entity subscribes to events; every entity reads the coordinator.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done # the form logs in and reads the apps before saving
+  test-before-setup: done # async_config_entry_first_refresh
+  unique-config-entry: done # TrueNAS's system.host_id as the unique ID, and the host as a fallback check
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers of its own.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions of its own.
+
+  # Silver
+  action-exceptions: done # ServiceValidationError for bad input, HomeAssistantError for TrueNAS failures
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: There is no options flow; the setup fields are covered by docs-installation-parameters.
+  docs-installation-parameters: done # docs/Settings.md
+  entity-unavailable: done
+  integration-owner: done # @soullink9
+  log-when-unavailable: done # the coordinator logs once when TrueNAS goes away and once when it's back
+  parallel-updates: done # PARALLEL_UPDATES = 0 on every platform (all read the coordinator)
+  reauthentication-flow: done
+  test-coverage: done # over 95 % (pyproject.toml fail_under, checked by scripts/check.sh)
+
+  # Gold
+  devices: done # a TrueNAS device and one device per app
+  diagnostics: done # redacted, tests/test_diagnostics.py
+  discovery: done # zeroconf _truenas-api._tcp, which TrueNAS announces from releases after 25.10
+  discovery-update-info:
+    status: exempt
+    comment: >-
+      TrueNAS's announcement carries no ID of the machine (only API versions and login methods), so a discovered
+      address can't be matched to an existing entry. A discovered address that an entry already uses is skipped.
+  docs-data-update: done # docs/How-the-Numbers-Work.md and docs/Settings.md, "Fixed settings"
+  docs-examples: done # docs/Dashboards-and-Automations.md
+  docs-known-limitations: done # docs/Troubleshooting.md, "Known limitations"
+  docs-supported-devices: done # README.md and docs/Installation.md: TrueNAS 25.10 or newer
+  docs-supported-functions: done # docs/Entities.md
+  docs-troubleshooting: done # docs/Troubleshooting.md
+  docs-use-cases: done # docs/Dashboards-and-Automations.md
+  dynamic-devices: done # entity.add_per_item adds new apps, pools and interfaces after any poll
+  entity-category: done # Force recreate is a configuration entity
+  entity-device-class: done # the app status is an enum; usage sensors have data size, data rate or none
+  entity-disabled-by-default: done # per-app network sensors are off by default
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done # icons.json
+  reconfiguration-flow: done # refuses a different TrueNAS (wrong_device)
+  repair-issues: done # a warning while SSL certificate verification is off
+  stale-devices: done # devices of removed apps and sensors of removed pools are deleted after the next poll
+
+  # Platinum
+  async-dependency: done # no library: the websocket client is Home Assistant's own aiohttp session
+  inject-websession: done # api.connect uses async_get_clientsession
+  strict-typing: done # mypy --strict (pyproject.toml) in scripts/check.sh
