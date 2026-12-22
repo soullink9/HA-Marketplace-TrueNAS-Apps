@@ -15,10 +15,11 @@ pytest tests/test_sensor.py -k usage
 | `conftest.py` | Fixtures: the fake TrueNAS swapped in for Home Assistant's aiohttp session, a config entry, the entry set up (`loaded`); and the two adjustments the pytest plugin needs until it has a release for this Home Assistant |
 | `fake_truenas.py` | The fake TrueNAS: the JSON-RPC calls and event sources the integration uses, jobs, and knobs to make it misbehave |
 | `helpers.py` | `poll()`: let a minute pass so the integration polls |
-| `test_init.py` | Setup, unload, retry when TrueNAS is down, re-authentication, the SSL repair, unique IDs, new and removed apps and pools, deleting devices |
+| `test_init.py` | Setup, unload, retry when TrueNAS is down, re-authentication, the SSL repair, unique IDs, new and removed apps and pools, deleting devices, links to the apps' web pages |
 | `test_config_flow.py` | The setup, discovery, reconfigure and re-authentication forms, every error, duplicates, the wrong TrueNAS, and host checking |
 | `test_sensor.py` | Every sensor's value, unit, availability and default state, with missing, refused and malformed figures |
-| `test_controls.py` | Switches, buttons and update entities: the jobs they start, progress, one action at a time, failures and their notifications |
+| `test_binary_sensor.py` | Each pool's health, its explanation, odd values, removal with the pool |
+| `test_controls.py` | Switches, buttons and update entities: the jobs they start, progress and percentage, changelogs and making them safe, one action at a time, failures and their notifications |
 | `test_services.py` | The get_logs action: lines, containers, cleaning, every error |
 | `test_coordinator.py` | Polling through outages, hangs, flaky connections, odd frames and API changes; error replies; logging once |
 | `test_diagnostics.py` | The diagnostics download, and that nothing private survives redaction |

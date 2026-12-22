@@ -80,6 +80,17 @@ error. Check the app in the TrueNAS UI (**Apps**) and its job list.
 
 TrueNAS flagged an update without saying which version. The Install button still upgrades to the latest.
 
+## An app has no Visit link, or it opens the wrong address
+
+The link is the app's **Web UI** address from TrueNAS. Custom apps and apps without a web page have none. If the
+address is wrong, set the app's port or host in TrueNAS (**Apps → the app → Edit**); Home Assistant follows within a
+minute. An app behind a reverse proxy still shows its direct address.
+
+## A pool shows "Problem"
+
+TrueNAS says the pool isn't healthy. The entity's `status` and `detail` attributes hold its explanation; open
+**Storage** in TrueNAS to see which disk is affected. An `ONLINE` pool can have a problem too, for example disk errors.
+
 ## CPU, memory or network sensors are unavailable
 
 - **Only the TrueNAS ones** (CPU, memory, ZFS cache, interfaces): the API key may not read reporting data
@@ -110,7 +121,9 @@ error, once, and logs again when it works.
 ## Known limitations
 
 - **Samples, not averages.** Usage sensors show one sample per minute ([How the Numbers Work](How-the-Numbers-Work.md)).
-- **No progress percentage** for app actions: the update entity shows "in progress" only.
+- **Upgrade progress moves in steps**, as TrueNAS reports it, and stands at about 50 % while the image downloads. Other
+  actions (start, stop, restart, recreate) show "in progress" without a percentage.
+- **What's new** is only as good as the changelog TrueNAS has; many apps have a short one or none.
 - **The TrueNAS system update is never installed** from Home Assistant, on purpose ([Entities](Entities.md)).
 - **Discovery needs a TrueNAS release after 25.10.** 25.10 doesn't announce its API, so add it by hand there. A
   discovered TrueNAS is offered by IP address; if you verify its certificate, change the host to the certificate's name.

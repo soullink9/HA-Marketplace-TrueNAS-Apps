@@ -1,7 +1,8 @@
 """Base classes shared by the entity platforms."""
 
 from collections.abc import Callable
-from typing import Literal
+import ipaddress
+from typing import Any, Literal
 
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
@@ -9,6 +10,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from yarl import URL
 
 from .const import DOMAIN
 from .coordinator import Record, TrueNASConfigEntry, TrueNASCoordinator
@@ -30,7 +32,7 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator]):
 
 
 class SystemEntity(TrueNASEntity):
-    """An entity on the main "TrueNAS" device (pool usage, the system's own usage, the system update)."""
+    """An entity on the main "TrueNAS" device (its pools, the system's own usage, the system update)."""
 
     def __init__(self, coordinator: TrueNASCoordinator, suffix: str) -> None:
         """``suffix`` keeps the unique id different for each kind of entity."""
@@ -47,6 +49,30 @@ class SystemEntity(TrueNASEntity):
         )
 
 
+class PoolEntity(SystemEntity):
+    """An entity about one storage pool, on the TrueNAS device.
+
+    Its unique ID is ``<entry id>_pool_<name>`` on every platform (Home Assistant keeps them apart per platform), which
+    is how ``__init__._remove_stale`` finds the entities of a pool that is gone.
+    """
+
+    def __init__(self, coordinator: TrueNASCoordinator, pool: str) -> None:
+        """``pool`` is the pool's name in TrueNAS."""
+        super().__init__(coordinator, f"pool_{pool}")
+        self._pool = pool
+        self._attr_translation_placeholders = {"pool": pool}
+
+    @property
+    def pool(self) -> Record:
+        """The latest pool.query record for this pool (only read while available, so it exists)."""
+        return self.coordinator.data.pools[self._pool]
+
+    @property
+    def available(self) -> bool:
+        """Unavailable while polling fails or after the pool was removed."""
+        return super().available and self._pool in self.coordinator.data.pools
+
+
 class AppEntity(TrueNASEntity):
     """An entity belonging to one app. Each app becomes its own Home Assistant device."""
 
@@ -56,7 +82,12 @@ class AppEntity(TrueNASEntity):
         self._app = app
         device_id = f"{coordinator.config_entry.entry_id}_{app}"
         self._attr_unique_id = f"{device_id}_{suffix}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, device_id)}, name=app, manufacturer="TrueNAS")
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, device_id)},
+            name=app,
+            manufacturer="TrueNAS",
+            configuration_url=app_url(self.app.get("portals"), coordinator.config_entry.data[CONF_HOST]),
+        )
 
     @property
     def app(self) -> Record:
@@ -97,3 +128,34 @@ def add_per_item(
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))  # re-check after every poll
+
+
+def app_url(portals: Any, truenas_host: str) -> str | None:
+    """The address of an app's web page from its ``portals`` ({name: address}), or None if it has none.
+
+    The one called "Web UI" (the TrueNAS catalog's usual name) wins, otherwise the first usable one. TrueNAS fills in
+    the address Home Assistant reached it at; if that says "any address" or "this machine" (0.0.0.0, or 127.0.0.1
+    behind a proxy), the host from the settings is used instead. Only plain http(s) addresses count.
+    """
+    if not isinstance(portals, dict):
+        return None
+    for _, address in sorted(portals.items(), key=lambda item: item[0] != "Web UI"):
+        try:
+            url = URL(address)
+            if url.scheme not in ("http", "https") or not url.host or url.user or url.password:
+                continue
+            if _is_local(url.host):
+                url = url.with_host(URL(f"https://{truenas_host}").host or "")
+        except TypeError, ValueError:
+            continue
+        return str(url)
+    return None
+
+
+def _is_local(host: str) -> bool:
+    """Whether a host only means something on the TrueNAS machine itself."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host == "localhost"
+    return address.is_unspecified or address.is_loopback

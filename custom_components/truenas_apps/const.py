@@ -7,7 +7,7 @@ from homeassistant.const import Platform
 DOMAIN = "truenas_apps"
 
 # Entity platforms this integration provides (one module each).
-PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
 
 # The shape of an app or pool name. TrueNAS itself only allows lower-case letters, digits and "-" for apps, and
 # letters, digits, "_", "-", "." and ":" for pools; this accepts both (and upper case) but nothing that could change
@@ -29,6 +29,9 @@ CALL_TIMEOUT = 30  # longest we wait for the answer to a single request
 STATS_TIMEOUT = 20  # longest a poll waits for one usage sample (app.stats needs about 2 s, more with many containers)
 JOB_TIMEOUT = 1800  # give up waiting for an app job (upgrade/redeploy) after 30 minutes
 JOB_CHECK_INTERVAL = 1  # how often a running job is checked for completion
+
+# An app update's release notes
+CHANGELOG_LIMIT = 20_000  # characters kept of a changelog
 
 # The get_logs action
 MAX_LOG_LINES = 1000  # most lines it returns per container

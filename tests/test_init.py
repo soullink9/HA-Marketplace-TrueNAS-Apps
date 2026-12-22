@@ -5,9 +5,11 @@ from homeassistant.const import CONF_HOST, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.truenas_apps.const import DOMAIN
+from custom_components.truenas_apps.entity import app_url
 
 from .conftest import DATA
 from .fake_truenas import HOST_ID, Server, new_app
@@ -174,3 +176,49 @@ async def test_renamed_entity_id_is_kept_in_place(
     await hass.async_block_till_done()
     assert hass.states.get("switch.media_server").state == "on"
     assert hass.states.get("switch.plex") is None
+
+
+async def test_app_device_links_to_the_app(
+    hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server, device_registry: dr.DeviceRegistry
+) -> None:
+    def link(app: str) -> str | None:
+        ident = (DOMAIN, f"{loaded.entry_id}_{app}")
+        return device_registry.async_get_device_by_identifier(ident, loaded.entry_id).configuration_url
+
+    assert link("plex") == "http://192.168.1.10:32400/web"
+    truenas.apps["plex"]["portals"] = {"Web UI": "http://192.168.1.10:32401/web"}
+    truenas.apps["sonarr"]["portals"] = {}
+    truenas.apps["jellyfin"] = new_app("jellyfin")
+    await poll(hass)
+    assert link("plex") == "http://192.168.1.10:32401/web", "the link must follow TrueNAS without a restart"
+    assert link("sonarr") is None
+    assert link("jellyfin") == "http://192.168.1.10:32400/web"
+
+
+@pytest.mark.parametrize(
+    ("portals", "url"),
+    [
+        ({"Web UI": "https://10.0.0.5/"}, "https://10.0.0.5/"),
+        ({"Admin": "http://10.0.0.5:81/", "Web UI": "http://10.0.0.5:80/x"}, "http://10.0.0.5/x"),
+        ({"Admin": "http://10.0.0.5:81/", "Other": "http://10.0.0.5:82/"}, "http://10.0.0.5:81/"),
+        ({"Web UI": "http://0.0.0.0:8096/"}, "http://nas.example.com:8096/"),
+        ({"Web UI": "http://127.0.0.1:8096/"}, "http://nas.example.com:8096/"),
+        ({"Web UI": "http://localhost:8096/"}, "http://nas.example.com:8096/"),
+        ({"Web UI": "http://[::]:8096/"}, "http://nas.example.com:8096/"),
+        ({"Web UI": "http://app.example.com/"}, "http://app.example.com/"),
+        ({"Web UI": "javascript:alert(1)", "Admin": "http://10.0.0.5/"}, "http://10.0.0.5/"),
+        ({"Web UI": "http://user:pass@10.0.0.5/"}, None),
+        ({"Web UI": "http://10.0.0.5:notaport/"}, None),
+        ({"Web UI": 5}, None),
+        ({"Web UI": "/web"}, None),
+        ({}, None),
+        (None, None),
+        (["http://10.0.0.5/"], None),
+    ],
+)
+def test_app_url(portals: object, url: str | None) -> None:
+    assert app_url(portals, "nas.example.com:8443") == url
+
+
+def test_app_url_with_an_ipv6_truenas() -> None:
+    assert app_url({"Web UI": "http://0.0.0.0:8096/"}, "[fd00::10]:8443") == "http://[fd00::10]:8096/"

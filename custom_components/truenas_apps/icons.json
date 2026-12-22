@@ -1,5 +1,13 @@
 {
   "entity": {
+    "binary_sensor": {
+      "pool_health": {
+        "default": "mdi:database-check",
+        "state": {
+          "on": "mdi:database-alert"
+        }
+      }
+    },
     "sensor": {
       "status": {
         "default": "mdi:docker"

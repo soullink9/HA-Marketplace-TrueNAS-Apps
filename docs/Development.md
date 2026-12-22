@@ -12,7 +12,7 @@ custom_components/truenas_apps/
   api.py               the websocket connection: connect, log in, call(method, params), events()
   coordinator.py       polls TrueNAS once a minute and runs app actions in the background
   entity.py            base entity classes, and add_per_item, which adds entities for new apps, pools, interfaces
-  sensor.py switch.py button.py update.py   one entity platform each
+  sensor.py binary_sensor.py switch.py button.py update.py   one entity platform each
   services.py          the get_logs action (services.yaml describes its fields)
   config_flow.py       setup, discovery, reconfigure and re-authentication (one form)
   diagnostics.py       the diagnostics download, redacted
@@ -35,12 +35,14 @@ docs/                  these pages; docs/images/ has the README logo
    goes unavailable until the next one), then `update.status`, `webui.main.dashboard.sys_info` and
    `truenas.is_ix_hardware` and `system.host_id` (optional, through `api.optional()`), and takes one sample of the `app.stats` and
    `reporting.realtime` event sources (optional too). Then it closes the connection.
-2. Entities only read the coordinator's data. They talk to TrueNAS only through `coordinator.app_action`, which
-   starts a job (`app.start`, `app.stop`, `app.redeploy`, `app.upgrade`) on its own connection, waits for it with
-   `core.get_jobs`, reports a failure as a persistent notification, and refreshes.
+2. Entities only read the coordinator's data, except that an app's update entity fetches its changelog
+   (`app.upgrade_summary`) when someone opens the update. They change things on TrueNAS only through
+   `coordinator.app_action`, which starts a job (`app.start`, `app.stop`, `app.redeploy`, `app.upgrade`) on its own
+   connection, waits for it with `core.get_jobs` (noting an upgrade's percentage in `coordinator.progress`), reports a
+   failure as a persistent notification, and refreshes.
 3. `entity.add_per_item` creates entities for every app, pool and network interface now, and for any that appear in
    a later poll, without a reload.
-4. After each successful poll `__init__._remove_stale` deletes the devices of apps and the sensors of pools that
+4. After each successful poll `__init__._remove_stale` deletes the devices of apps and the entities of pools that
    TrueNAS no longer has (never after a failed poll, whose data is old), and `add_per_item` forgets them, so an app
    that comes back gets new entities. Interfaces are left alone: they vanish whenever a reporting sample is missing.
 
@@ -75,7 +77,9 @@ Unique IDs are `<entry id>_<app>_<kind>` for app entities (`status`, `cpu`, `mem
 changing one, or a translation key, orphans every user's entities and is a breaking change.
 
 Devices: the TrueNAS device is identified by the entry ID and links to the TrueNAS web UI; each app's device by
-`<entry id>_<app>`. No `sw_version` is set: the device registry only takes it when an entity is added, so it would
+`<entry id>_<app>`, linking to the app's own web page (`entity.app_url`; `__init__._update_app_links` keeps it right
+after each poll, because `DeviceInfo` is only read when an entity is added). A pool's usage sensor and health binary
+sensor share the unique ID `<entry id>_pool_<name>`; Home Assistant keeps them apart by platform. No `sw_version` is set: the device registry only takes it when an entity is added, so it would
 be stale after an update until Home Assistant restarts, and the update entities show the versions live.
 
 ## Data sources

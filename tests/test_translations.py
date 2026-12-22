@@ -25,6 +25,7 @@ NAMES = {
     "button.plex_restart": "plex Restart",
     "button.plex_force_recreate": "plex Force recreate",
     "update.plex": "plex",
+    "binary_sensor.truenas_tank_health": "TrueNAS tank health",
     "sensor.truenas_tank_usage": "TrueNAS tank usage",
     "sensor.truenas_cpu_usage": "TrueNAS CPU usage",
     "sensor.truenas_memory_usage": "TrueNAS Memory usage",
@@ -51,7 +52,7 @@ async def test_entity_names_and_icons(
     for entity_id, name in NAMES.items():
         assert hass.states.get(entity_id).attributes["friendly_name"] == name, entity_id
     entries = er.async_entries_for_config_entry(entity_registry, loaded.entry_id)
-    assert len(entries) == 3 * 9 + 1 + 4 + 4 + 1  # per app, pool, system sensors, interfaces, system update
+    assert len(entries) == 3 * 9 + 2 + 4 + 4 + 1  # per app, per pool, system sensors, interfaces, system update
     for entry in entries:
         key = entry.translation_key
         assert key, f"{entry.entity_id} has no translation key"

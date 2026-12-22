@@ -15,7 +15,11 @@ Each app (not each container) is a Home Assistant device named after the app.
 | Network received / sent | `sensor.plex_network_received`, `sensor.plex_network_sent` | The app's traffic per second, all of its container networks added up (shown in KiB/s). **Off by default**: enable them in the entity's settings. |
 | Restart button | `button.plex_restart` | Stops the app and starts it again. If the app is already stopped it only starts it. |
 | Force recreate button | `button.plex_force_recreate` | Asks TrueNAS to redeploy the app, which rebuilds its containers from scratch. Listed under the device's **Configuration** section, and left off auto-generated dashboards, since it's a maintenance action. |
-| Update | `update.plex` | On when TrueNAS says an update is available. Shows in Settings → Updates with the app's own icon. |
+| Update | `update.plex` | On when TrueNAS says an update is available. Shows in Settings → Updates with the app's own icon, what's new and a progress bar ([App updates](#app-updates)). |
+
+The device page also has a **Visit** link that opens the app's own web page, if the app has one. It's the address
+TrueNAS uses for the app's **Web UI** button (the first address if the app has several and none is called "Web UI"),
+and it follows changes you make in TrueNAS. Custom apps usually have none.
 
 (Exact ids depend on your app names.) Names, icons and units follow Home Assistant's usual rules: change any of them
 in the entity's settings. If you enable an entity that was disabled, it shows Unknown until Home Assistant reloads
@@ -77,7 +81,7 @@ codes and control characters are removed, and very long lines are cut at 2,000 c
 ### Controls run in the background
 
 Pressing a button or flipping a switch starts a TrueNAS job and returns straight away. The update entity shows
-"in progress" until TrueNAS finishes (with no percentage: TrueNAS's job progress isn't read). Things to know:
+"in progress" until TrueNAS finishes, with a percentage while it's an upgrade. Things to know:
 
 - Only **one action per app at a time**. A second press while one is running shows an error ("another action is still running").
 - If a job fails, Home Assistant creates a **persistent notification** with TrueNAS's error. It clears itself after the next success.
@@ -87,6 +91,13 @@ Pressing a button or flipping a switch starts a TrueNAS job and returns straight
 
 The **Install** button on an app's update entity upgrades the app to the latest version TrueNAS offers, with default
 settings, the same as the Upgrade button in TrueNAS. The new image is pulled and the app is recreated by TrueNAS.
+
+- **What's new:** opening the update shows the changelog TrueNAS has for the new version. Many apps have a short one or
+  none; then the dialog simply doesn't show any. It's read from TrueNAS when you open the dialog. Pictures in it are
+  shown as links, so opening it never makes your browser contact another server.
+- **Progress:** the bar shows the percentage TrueNAS reports. TrueNAS counts steps rather than time, so the bar moves
+  in jumps, and it stands at about 50 % while the new image downloads.
+
 The "backup" checkbox in Home Assistant's update dialog does nothing here.
 
 ## The TrueNAS device
@@ -94,6 +105,7 @@ The "backup" checkbox in Home Assistant's update dialog does nothing here.
 | Entity | Example id | What it does |
 |---|---|---|
 | Pool usage | `sensor.truenas_tank_usage` | Percent of the pool that's allocated, one per pool. |
+| Pool health | `binary_sensor.truenas_tank_health` | **Problem** when TrueNAS says the pool isn't healthy (degraded, faulted, offline, disk errors), otherwise OK. One per pool. Its attributes `status` (for example `DEGRADED`) and `detail` (TrueNAS's explanation) say why. |
 | CPU usage | `sensor.truenas_cpu_usage` | Percent of all CPU cores in use. |
 | Memory usage / Memory used | `sensor.truenas_memory_usage`, `sensor.truenas_memory_used` | Physical memory in use (total minus what Linux reports as available), as a percentage and in GiB. |
 | ZFS cache | `sensor.truenas_zfs_cache` | Memory the ZFS cache (ARC) holds. ZFS gives it back when apps need memory. |
@@ -113,7 +125,7 @@ and taking a backup. If you press **Install** on this entity, Home Assistant sho
 ## When things go wrong
 
 - If TrueNAS can't be reached, all entities become **unavailable** and the integration retries every minute.
-- If an app disappears from TrueNAS, its device and entities are removed after the next successful poll; a pool's sensor likewise. If it comes back, it gets new entities (with no history from before). Nothing is removed while TrueNAS can't be reached.
+- If an app disappears from TrueNAS, its device and entities are removed after the next successful poll; a pool's sensors likewise. If it comes back, it gets new entities (with no history from before). Nothing is removed while TrueNAS can't be reached.
 - If the API key isn't allowed to read update or system information, or usage figures, only the matching entities are unavailable.
 
 See [Troubleshooting](Troubleshooting.md), and [How the Numbers Work](How-the-Numbers-Work.md) for where each value comes from.

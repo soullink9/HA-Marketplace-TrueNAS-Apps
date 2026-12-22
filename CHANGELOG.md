@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026.12.21
+
+App updates now show what's new and how far they are, each app's device links to the app, and TrueNAS warns you in
+Home Assistant when a storage pool has a problem. Existing entities, their names and IDs, and every setting stay as
+they were.
+
+- **A progress bar for app updates.** The update shows the percentage TrueNAS reports while it installs. TrueNAS counts
+  steps, so the bar moves in jumps and stands at about 50 % while the new image downloads.
+- **What's new, before you install.** Opening an app update shows the changelog TrueNAS has for the new version (many
+  apps have a short one or none). It's read from TrueNAS only when you open the update. Pictures in it become links, so
+  your browser contacts no other server.
+- **A link to each app.** An app's device page has a **Visit** link to the app's own web page, the same address as the
+  **Web UI** button in TrueNAS. It follows changes made in TrueNAS. Apps without a web page have none.
+- **Pool health.** A new binary sensor per pool shows **Problem** when TrueNAS says the pool isn't healthy (degraded,
+  faulted, offline or disk errors), with TrueNAS's explanation in its attributes. The docs have an automation for it.
+
+### Repository
+
+- `requirements_test.txt` pins three Bluetooth libraries that Home Assistant loads (`bleak`, `bluetooth-auto-recovery`
+  and `habluetooth`) at the versions Home Assistant 2026.12.2 ships with. Newer releases came out that the test plugin
+  can't work with, and every test failed on a fresh install.
+
 ## 2026.12.13
 
 TrueNAS Apps now meets every rule of Home Assistant's integration quality scale up to **Platinum**, and its tests run

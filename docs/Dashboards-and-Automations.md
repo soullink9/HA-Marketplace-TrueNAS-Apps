@@ -95,6 +95,21 @@ actions:
       message: "{{ logs.containers[0].lines | map(attribute='message') | join('\n') }}"
 ```
 
+## Automation: tell me when a pool has a problem
+
+```yaml
+alias: Pool problem
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.truenas_tank_health
+    to: "on"
+actions:
+  - action: notify.notify
+    data:
+      title: "TrueNAS pool tank: {{ state_attr('binary_sensor.truenas_tank_health', 'status') }}"
+      message: "{{ state_attr('binary_sensor.truenas_tank_health', 'detail') or 'Check the pool in TrueNAS.' }}"
+```
+
 ## Automation: tell me when a pool is nearly full
 
 ```yaml

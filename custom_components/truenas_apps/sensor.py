@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import Record, TrueNASConfigEntry, TrueNASCoordinator
-from .entity import AppEntity, SystemEntity, add_per_item
+from .entity import AppEntity, PoolEntity, SystemEntity, add_per_item
 
 # The app states TrueNAS reports (app.query "state"), lower-cased; their display names are in translations.
 APP_STATES = ["running", "deploying", "stopping", "stopped", "crashed"]
@@ -158,30 +158,18 @@ class AppNetwork(AppUsage):
         return sum(r for r in rates if r is not None)
 
 
-class PoolUsage(SystemEntity, SensorEntity):
+class PoolUsage(PoolEntity, SensorEntity):
     """Percent of a storage pool that is used."""
 
+    _attr_translation_key = "pool_usage"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 1
 
-    def __init__(self, coordinator: TrueNASCoordinator, pool: str) -> None:
-        """Create the usage sensor for ``pool``."""
-        super().__init__(coordinator, f"pool_{pool}")
-        self._pool = pool
-        self._attr_translation_key = "pool_usage"
-        self._attr_translation_placeholders = {"pool": pool}
-
-    @property
-    def available(self) -> bool:
-        """Unavailable while polling fails or after the pool was removed."""
-        return super().available and self._pool in self.coordinator.data.pools
-
     @property
     def native_value(self) -> float | None:
         """Allocated space as a percentage of the pool size (None if TrueNAS gave no numbers)."""
-        pool = self.coordinator.data.pools[self._pool]
-        size, used = number(pool.get("size")), number(pool.get("allocated"))
+        size, used = number(self.pool.get("size")), number(self.pool.get("allocated"))
         if not size or used is None:
             return None
         return round(used / size * 100, 1)

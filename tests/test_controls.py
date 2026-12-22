@@ -1,18 +1,22 @@
 """Switches, buttons and update entities: the jobs they start on TrueNAS, progress, and failures."""
 
+from typing import Any
 from unittest.mock import patch
 
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.components.update import DOMAIN as UPDATE_DOMAIN, SERVICE_INSTALL
 from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_OFF, SERVICE_TURN_ON, EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.truenas_apps import coordinator
+from custom_components.truenas_apps.api import clean_markdown
 
 from .fake_truenas import Server
 from .helpers import poll
@@ -159,6 +163,121 @@ async def test_app_update_without_version_name(hass: HomeAssistant, loaded: Mock
     update = hass.states.get("update.plex")
     assert update.state == "on" and update.attributes["latest_version"] == "update available"
     assert update.attributes.get("entity_picture") is None
+
+
+def watch_percentages(hass: HomeAssistant) -> list[Any]:
+    """The update_percentage values update.plex goes through from now on, without repeats."""
+    seen: list[Any] = []
+
+    @callback
+    def changed(event: Any) -> None:
+        value = event.data["new_state"].attributes["update_percentage"]
+        if not seen or seen[-1] != value:
+            seen.append(value)
+
+    async_track_state_change_event(hass, "update.plex", changed)
+    return seen
+
+
+async def test_upgrade_shows_its_percentage(hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server) -> None:
+    truenas.apps["plex"].update(latest_version="2.0.0", upgrade_available=True)
+    truenas.job_checks = 4
+    truenas.job_percents = [10, 50, 50]
+    await poll(hass)
+    seen = watch_percentages(hass)
+    await call(hass, UPDATE_DOMAIN, SERVICE_INSTALL, "update.plex")
+    assert seen == [None, 10, 50, None]
+    assert loaded.runtime_data.progress == {}
+
+
+@pytest.mark.parametrize("percent", [None, True, "50", -1, 101])
+async def test_odd_percentages_are_ignored(
+    hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server, percent: object
+) -> None:
+    truenas.apps["plex"].update(latest_version="2.0.0", upgrade_available=True)
+    truenas.job_percents = [percent]
+    await poll(hass)
+    seen = watch_percentages(hass)
+    await call(hass, UPDATE_DOMAIN, SERVICE_INSTALL, "update.plex")
+    assert seen == [None] and hass.states.get("update.plex").state == "off"
+
+
+async def test_other_actions_show_no_percentage(hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server) -> None:
+    seen = watch_percentages(hass)
+    await call(hass, BUTTON_DOMAIN, SERVICE_PRESS, "button.plex_restart")
+    assert seen == [None]
+
+
+async def test_failed_upgrade_clears_the_percentage(
+    hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server
+) -> None:
+    truenas.apps["plex"].update(latest_version="2.0.0", upgrade_available=True)
+    truenas.job_mode = "fail"
+    await poll(hass)
+    seen = watch_percentages(hass)
+    await call(hass, UPDATE_DOMAIN, SERVICE_INSTALL, "update.plex")
+    assert seen == [None, 10, None]
+
+
+async def release_notes(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> str | None:
+    """What the update dialog asks Home Assistant for."""
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "update/release_notes", "entity_id": "update.plex"})
+    reply = await client.receive_json()
+    assert reply["success"], reply
+    return reply["result"]["release_notes"]
+
+
+async def test_release_notes(
+    hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server, hass_ws_client: WebSocketGenerator
+) -> None:
+    assert await release_notes(hass, hass_ws_client) is None
+    assert truenas.counts["app.upgrade_summary"] == 0, "nothing to ask while there's no update"
+    truenas.apps["plex"].update(latest_version="2.0.0", upgrade_available=True)
+    await poll(hass)
+    assert truenas.counts["app.upgrade_summary"] == 0, "polls must not fetch changelogs"
+    assert await release_notes(hass, hass_ws_client) == "## 2.0.0\n\n- Better"
+    assert truenas.open == 0
+
+
+@pytest.mark.parametrize("changelog", [None, "", "  \n", 5])
+async def test_no_release_notes_from_truenas(
+    hass: HomeAssistant,
+    loaded: MockConfigEntry,
+    truenas: Server,
+    hass_ws_client: WebSocketGenerator,
+    changelog: object,
+) -> None:
+    truenas.apps["plex"].update(latest_version="2.0.0", upgrade_available=True)
+    truenas.changelog = changelog
+    await poll(hass)
+    assert await release_notes(hass, hass_ws_client) is None
+
+
+@pytest.mark.parametrize(
+    "trouble", [{"up": False}, {"key": "OTHER"}, {"broken": {"app.upgrade_summary"}}, {"deny": {"app.upgrade_summary"}}]
+)
+async def test_release_notes_failure_is_quiet(
+    hass: HomeAssistant,
+    loaded: MockConfigEntry,
+    truenas: Server,
+    hass_ws_client: WebSocketGenerator,
+    trouble: dict[str, Any],
+) -> None:
+    truenas.apps["plex"].update(latest_version="2.0.0", upgrade_available=True)
+    await poll(hass)
+    for name, value in trouble.items():
+        setattr(truenas, name, value)
+    assert await release_notes(hass, hass_ws_client) is None
+
+
+def test_changelog_is_made_safe() -> None:
+    pixel = "![x](https://track.invalid/p.png) !![y][ref] <img src=https://track.invalid/p.png>"
+    assert clean_markdown(pixel, 500) == (
+        "[x](https://track.invalid/p.png) [y][ref] &lt;img src=https://track.invalid/p.png>"
+    )
+    assert clean_markdown("# A\r\n\tb\x1b‮ 1 < 2 <https://example.com>", 500) == "# A\n\tb   1 < 2 <https://example.com>"
+    assert clean_markdown("x" * 30, 10) == "x" * 9 + "…"
 
 
 async def test_system_update(hass: HomeAssistant, loaded: MockConfigEntry, truenas: Server) -> None:

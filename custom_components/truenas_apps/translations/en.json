@@ -58,6 +58,19 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "pool_health": {
+        "name": "{pool} health",
+        "state_attributes": {
+          "status": {
+            "name": "Status"
+          },
+          "detail": {
+            "name": "Detail"
+          }
+        }
+      }
+    },
     "sensor": {
       "status": {
         "name": "Status",

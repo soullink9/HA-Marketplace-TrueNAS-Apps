@@ -21,8 +21,9 @@ Your TrueNAS Docker apps in Home Assistant: see which are running and what they 
 - **CPU, memory and network sensors** per app (received and sent; the network ones are off until you enable them).
 - **Get app logs**, an action that returns an app's latest log lines to scripts and automations. Logs are never stored.
 - **An on/off switch**, plus **Restart** and **Force recreate** buttons, for every app.
-- **App updates** in **Settings → Updates**, with an Install button that upgrades the app.
-- **A TrueNAS device** with a usage sensor for every storage pool, plus CPU, memory, ZFS cache and per-interface network sensors for the system as a whole.
+- **App updates** in **Settings → Updates**, with an Install button that upgrades the app, what's new in the version (when TrueNAS has a changelog) and a progress bar.
+- **A link to each app's own web page** on its device page (**Visit**), when the app has one.
+- **A TrueNAS device** with a usage sensor and a health warning for every storage pool, plus CPU, memory, ZFS cache and per-interface network sensors for the system as a whole.
 - **A TrueNAS system update entity** that tells you when an update exists. It cannot install it: updating the operating system should be done in TrueNAS, after a backup.
 - **Tidy clean-up:** apps and pools you remove from TrueNAS disappear from Home Assistant after the next poll, and new ones appear without a restart.
 - Setup, reconfigure and re-authentication are done entirely in the UI, with no YAML or extra packages. All it needs is an API key you make in TrueNAS. Newer TrueNAS releases announce themselves on the network, so Home Assistant offers to set them up.

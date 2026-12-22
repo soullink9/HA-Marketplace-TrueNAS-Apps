@@ -63,14 +63,14 @@ rules:
   docs-use-cases: done # docs/Dashboards-and-Automations.md
   dynamic-devices: done # entity.add_per_item adds new apps, pools and interfaces after any poll
   entity-category: done # Force recreate is a configuration entity
-  entity-device-class: done # the app status is an enum; usage sensors have data size, data rate or none
+  entity-device-class: done # app status: enum; pool health: problem; usage: data size, data rate or none
   entity-disabled-by-default: done # per-app network sensors are off by default
   entity-translations: done
   exception-translations: done
   icon-translations: done # icons.json
   reconfiguration-flow: done # refuses a different TrueNAS (wrong_device)
   repair-issues: done # a warning while SSL certificate verification is off
-  stale-devices: done # devices of removed apps and sensors of removed pools are deleted after the next poll
+  stale-devices: done # devices of removed apps and entities of removed pools are deleted after the next poll
 
   # Platinum
   async-dependency: done # no library: the websocket client is Home Assistant's own aiohttp session

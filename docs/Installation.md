@@ -29,7 +29,7 @@ What the key needs to be allowed to do:
 
 | To get | The key must be able to |
 |---|---|
-| Apps, status, pools | read apps and pools (required: setup fails without it) |
+| Apps, status, pools, what's new in an update | read apps and pools (required: setup fails without it) |
 | Start, stop, restart, recreate, upgrade | change apps |
 | TrueNAS system update entity | read the update status (optional) |
 | System information attributes | read system information (optional) |
@@ -71,7 +71,7 @@ required" notice. Open it and enter the new key. Polling stops until you do, so 
 ## Apps you remove from TrueNAS
 
 When you delete an app in TrueNAS, Home Assistant removes its device and entities after the next poll (within a
-minute). The same goes for a pool's sensor. Nothing is removed while TrueNAS can't be reached. If the app comes back,
+minute). The same goes for a pool's sensors. Nothing is removed while TrueNAS can't be reached. If the app comes back,
 it gets new entities. You can also delete an app's device yourself from its device page once the app is gone.
 
 ## Updating the integration

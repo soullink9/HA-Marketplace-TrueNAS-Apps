@@ -14,7 +14,7 @@
   "issue_tracker": "https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps/issues",
   "quality_scale": "platinum",
   "requirements": [],
-  "version": "2026.12.13",
+  "version": "2026.12.21",
   "zeroconf": [
     "_truenas-api._tcp.local."
   ]

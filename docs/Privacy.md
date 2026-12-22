@@ -11,11 +11,16 @@ or update check of its own.
 | Your TrueNAS | Requests for apps (`app.query`), pools (`pool.query`), the version (`system.version_short`), the update status (`update.status`), system information (`webui.main.dashboard.sys_info`, `truenas.is_ix_hardware`), the machine ID (`system.host_id`), and one sample each of app and system usage (`app.stats`, `reporting.realtime`) | To keep the entities up to date, and to recognise the same TrueNAS under another address | Once a minute |
 | Your TrueNAS | The API key, then `app.query` and `system.host_id` | To test what you typed on the setup or Reconfigure form | When you submit the form |
 | Your TrueNAS | The app's name and the action (`app.start`, `app.stop`, `app.redeploy`, `app.upgrade`), then checks on that job (`core.get_jobs`) | To run a switch, button or Install you pressed | Only when you use one |
+| Your TrueNAS | The API key, then the app's name (`app.upgrade_summary`) | To show what's new in an app update | Only when you open an update that is waiting |
 | Your TrueNAS | The app's name, a container and how many lines (`app.container_log_follow`) | To answer a **Get app logs** action | Only when the action runs |
 
 Home Assistant itself may fetch each app's icon (the address TrueNAS gives for it, usually on the TrueNAS catalog's
 servers) to show on the app's update entity; that's Home Assistant showing a picture, not the integration sending
 anything. Nothing the integration sends contains a location.
+
+**Changelogs load nothing from elsewhere.** An app's changelog comes from TrueNAS, but its author could have put
+pictures in it, which your browser would fetch from their server. The integration turns pictures into plain links and
+HTML into text, so nothing is fetched unless you click a link.
 
 **Discovery only listens.** Newer TrueNAS releases announce their API on the local network (mDNS,
 `_truenas-api._tcp`). Home Assistant's own zeroconf integration hears that and offers to set TrueNAS Apps up; the
@@ -93,6 +98,7 @@ Home Assistant (administrators, by default) can read app logs with it.
 - Only a permission refusal from TrueNAS is treated as "this API key may not read that"; any other error on the
   optional calls is logged as a warning, once.
 - When waiting for an app job, only the record of that exact job counts.
+- An app's link must be a plain `http` or `https` address without a user name or password in it, or it isn't used.
 - Error text from TrueNAS is stripped of control characters and shortened before it's shown, and log lines lose
   terminal escape codes and control characters and are cut at 2,000 characters.
 - A rejected API key stops polling instead of retrying forever.

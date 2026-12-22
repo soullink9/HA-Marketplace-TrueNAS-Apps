@@ -1,7 +1,7 @@
 """TrueNAS Apps: Docker apps from TrueNAS in Home Assistant (status, updates and controls).
 
 File map: ``api.py`` talks to TrueNAS, ``coordinator.py`` polls it and runs actions,
-``entity.py`` has the shared entity bases, and ``sensor.py``/``switch.py``/``button.py``/
+``entity.py`` has the shared entity bases, and ``sensor.py``/``binary_sensor.py``/``switch.py``/``button.py``/
 ``update.py`` are the entity platforms, ``services.py`` the get_logs action. ``config_flow.py`` is the setup form,
 ``diagnostics.py`` the diagnostics download. ``const.py`` holds the shared constants; ``translations/en.json`` and
 ``icons.json`` the names, texts and icons. ``quality_scale.yaml`` records how each Home Assistant quality scale rule
@@ -23,6 +23,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
+from .entity import app_url
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> N
     _adopt_unique_id(hass, entry)
     entry.async_on_unload(coordinator.async_add_listener(lambda: _remove_stale(hass, entry)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(coordinator.async_add_listener(lambda: _update_app_links(hass, entry)))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
@@ -126,7 +128,7 @@ def _adopt_unique_id(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
 
 @callback
 def _remove_stale(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
-    """After a successful poll, delete the devices of apps and the sensors of pools that TrueNAS no longer has.
+    """After a successful poll, delete the devices of apps and the entities of pools that TrueNAS no longer has.
 
     Deleting a device or entity also removes it from Home Assistant; if the app or pool comes back, the next poll
     adds it again (see ``entity.add_per_item``). Nothing is deleted while polls fail, since the data is then old.
@@ -147,5 +149,27 @@ def _remove_stale(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
     pool_prefix = f"{entry.entry_id}_pool_"
     for entity in er.async_entries_for_config_entry(entities, entry.entry_id):
         if entity.unique_id.startswith(pool_prefix) and entity.unique_id.removeprefix(pool_prefix) not in data.pools:
-            _LOGGER.debug("Pool %s is gone from TrueNAS: removing its sensor", entity.unique_id)
+            _LOGGER.debug(
+                "Pool %s is gone from TrueNAS: removing %s",
+                entity.unique_id.removeprefix(pool_prefix),
+                entity.entity_id,
+            )
             entities.async_remove(entity.entity_id)
+
+
+@callback
+def _update_app_links(hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
+    """Point each app device's "Visit" link at the app's own web page, and keep it right when TrueNAS changes it.
+
+    The entities' ``DeviceInfo`` has the link too, but Home Assistant only reads that when an entity is added, so
+    without this a changed port would keep the old link until a restart.
+    """
+    coordinator = entry.runtime_data
+    if not coordinator.last_update_success:
+        return
+    devices = dr.async_get(hass)
+    for name, app in coordinator.data.apps.items():
+        device = devices.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_{name}"), entry.entry_id)
+        url = app_url(app.get("portals"), entry.data[CONF_HOST])
+        if device is not None and device.configuration_url != url:
+            devices.async_update_device(device.id, configuration_url=url)

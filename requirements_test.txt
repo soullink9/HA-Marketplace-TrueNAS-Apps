@@ -26,5 +26,11 @@ requests-mock==1.12.1
 respx==0.23.1
 syrupy==6.1.1
 
+# Bluetooth libraries that Home Assistant and the plugin load, at the versions Home Assistant 2026.12.2 ships with
+# (its package_constraints.txt). Without these pip picks newer ones, which the plugin can't patch, so every test fails.
+bleak==3.0.2
+bluetooth-auto-recovery==1.6.4
+habluetooth==7.2.1
+
 # Strict type checking of the integration (Home Assistant's Platinum "strict-typing" rule)
 mypy==2.4.1

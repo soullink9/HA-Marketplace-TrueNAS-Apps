@@ -67,11 +67,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[TrueNASData]):
     config_entry: TrueNASConfigEntry
 
     def __init__(self, hass: HomeAssistant, entry: TrueNASConfigEntry) -> None:
-        """Set up polling. ``busy`` lists apps with an action still running."""
+        """Set up polling. ``busy`` lists apps with an action still running, ``progress`` how far an upgrade is."""
         super().__init__(
             hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(seconds=POLL_INTERVAL)
         )
         self.busy: set[str] = set()
+        self.progress: dict[str, int] = {}  # {app name: percent}, only once TrueNAS has reported one
 
     async def _async_update_data(self) -> TrueNASData:
         """Fetch everything in one short connection (called by Home Assistant every minute)."""
@@ -149,6 +150,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[TrueNASData]):
                         state, job_error = str(mine[0].get("state")), mine[0].get("error")
                         if state not in ("WAITING", "RUNNING"):
                             break
+                        if method == "upgrade":
+                            self._set_progress(app, mine[0].get("progress"))
                         await asyncio.sleep(JOB_CHECK_INTERVAL)
                     if state != "SUCCESS":
                         raise RuntimeError(f"{state} {job_error}")
@@ -158,6 +161,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[TrueNASData]):
             _LOGGER.error(error)
         finally:
             self.busy.discard(app)  # always release the app, whatever happened
+            self.progress.pop(app, None)
         # Background work can't raise to the user, so report through a notification instead.
         notification_id = f"{DOMAIN}_{app}"
         if error:
@@ -167,6 +171,16 @@ class TrueNASCoordinator(DataUpdateCoordinator[TrueNASData]):
         else:
             persistent_notification.async_dismiss(self.hass, notification_id)
         await self.async_refresh()
+
+    @callback
+    def _set_progress(self, app: str, progress: Any) -> None:
+        """Note how far an upgrade is, from the job's ``progress`` record, and tell the entities when it moved."""
+        percent = progress.get("percent") if isinstance(progress, dict) else None
+        if not isinstance(percent, int) or isinstance(percent, bool) or not 0 <= percent <= 100:
+            return
+        if self.progress.get(app) != percent:
+            self.progress[app] = percent
+            self.async_update_listeners()
 
 
 async def first_event(call: Connection, event: str, shape: type[Any]) -> Any:

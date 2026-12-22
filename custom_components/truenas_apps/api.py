@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Mapping
 from contextlib import asynccontextmanager
 import errno
 import logging
+import re
 from typing import Any
 import unicodedata
 
@@ -195,4 +196,18 @@ def clean_text(text: str, limit: int = 500) -> str:
     """Make text from TrueNAS safe to show: control characters become spaces, and it's capped at ``limit``."""
     text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf") else c for c in text)
     text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def clean_markdown(text: str, limit: int) -> str:
+    """Make Markdown from TrueNAS (an app's changelog) safe to show: no control characters, HTML or pictures.
+
+    A picture would make the browser fetch it from whatever server the changelog's author chose, which could be used
+    to track the reader, so ``![text](address)`` becomes an ordinary link and HTML tags show as text.
+    """
+    text = text.replace("\r\n", "\n")
+    text = "".join(c if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf") else " " for c in text)
+    text = re.sub(r"!+\[", "[", text)
+    text = re.sub(r"<(?!https?://)(?=[A-Za-z/!?])", "&lt;", text)
+    text = text.strip()
     return text if len(text) <= limit else text[: limit - 1] + "…"

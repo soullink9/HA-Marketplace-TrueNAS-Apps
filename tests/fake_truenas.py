@@ -29,6 +29,7 @@ def new_app(name, **extra):
         "latest_version": "1.0.0",
         "upgrade_available": False,
         "metadata": {"icon": f"https://example.invalid/{name}.png"},
+        "portals": {"Web UI": "http://192.168.1.10:32400/web"},
         "active_workloads": {
             "container_details": [
                 {"service_name": name, "id": f"{name}-main-id", "state": "running"},
@@ -47,7 +48,18 @@ class Server:
         self.key = "KEY"
         self.up = True
         self.apps = {n: new_app(n) for n in ("plex", "sonarr", "radarr")}
-        self.pools = {"tank": {"name": "tank", "size": 10**13, "allocated": 4 * 10**12, "free": 6 * 10**12}}
+        self.pools = {
+            "tank": {
+                "name": "tank",
+                "size": 10**13,
+                "allocated": 4 * 10**12,
+                "free": 6 * 10**12,
+                "status": "ONLINE",
+                "healthy": True,
+                "warning": False,
+                "status_detail": None,
+            }
+        }
         self.new_version = None  # set to e.g. "25.10.8" to simulate a pending system update
         self.deny = set()  # methods that answer "Not authorized" (EACCES)
         self.broken = set()  # methods that always fail with a server-side error
@@ -62,6 +74,8 @@ class Server:
         self.subscriptions = 0  # live subscriptions, across connections
         self.job_mode = "ok"  # ok | fail | stuck | pruned | fail_if_stopped | wrong_job
         self.job_checks = 2  # core.get_jobs polls before a job finishes
+        self.job_percents = [10, 50]  # the progress a running job reports at each check (the last one stays)
+        self.changelog = "## 2.0.0\n\n- Better"
         self.jobs = {}
         self.next_job = 1
         self.counts = collections.Counter()
@@ -147,6 +161,11 @@ class Server:
             result = False
         elif method == "system.host_id":
             result = self.host_id
+        elif method == "app.upgrade_summary":
+            app = self.apps.get(params[0])
+            if app is None or not app["upgrade_available"]:
+                return err(f"No upgrade available for {params[0]!r}")
+            result = {"upgrade_version": app["latest_version"], "changelog": self.changelog}
         elif method in ("app.start", "app.stop", "app.redeploy", "app.upgrade"):
             app = self.apps.get(params[0])
             if app is None:
@@ -184,7 +203,11 @@ class Server:
                 result = [{"id": job_id + 1000, "state": "SUCCESS", "error": None}]
             else:
                 state = self._job_state(job)
-                result = [{"id": job_id, "state": state, "error": "boom" if job["fail"] else None}]
+                percent = self.job_percents[min(job["checks"], len(self.job_percents)) - 1]
+                progress = {"percent": percent, "description": None, "extra": None}
+                result = [
+                    {"id": job_id, "state": state, "progress": progress, "error": "boom" if job["fail"] else None}
+                ]
         else:
             return err("Method not found")
         if self.drift:

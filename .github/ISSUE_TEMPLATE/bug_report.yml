@@ -32,7 +32,7 @@ body:
         - Updates (app or TrueNAS)
         - CPU, memory or network sensors
         - Get app logs action
-        - Pool usage
+        - Pool usage or health
         - Something else
   - type: textarea
     id: log
